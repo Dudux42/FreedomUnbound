@@ -1,4 +1,5 @@
 #include "direct_load.hpp"
+#include "env_once.hpp"
 #include "direct_load_policy.hpp"
 #include "launcher_art.hpp"
 #include "psprecomp/runtime.hpp"
@@ -36,7 +37,7 @@ void stop(const char *reason) {
     std::printf("[direct-load] slot=%u %s\n",target+1,reason); std::fflush(stdout);
 }
 }
-bool enabled() { const auto *v=std::getenv("MHFU_DISABLE_DIRECT_LOAD"); return !v || v[0]!='1'; }
+bool enabled() { const auto *v=::portablekit::fu::env_once<"MHFU_DISABLE_DIRECT_LOAD">(); return !v || v[0]!='1'; }
 void request(unsigned slot, const HunterSummary &hunter) {
     if(!enabled() || slot>=3 || !same_hunter(hunter,hunter)) return;
     target=slot; expected=hunter; pending=true;
@@ -145,13 +146,13 @@ void frame(psprecomp::Runtime &runtime) {
         } else {
             buttons=navigation->step(observed); navigation->finish_frame();
             if(navigation->failed()) stop("launcher.save.load_unexpected");
-            else if(buttons && std::getenv("MHFU_LOAD_TRACE")) {
+            else if(buttons && ::portablekit::fu::env_once<"MHFU_LOAD_TRACE">()) {
                 std::printf("[direct-load] flip=%u screen=%u cursor=%u buttons=%04X\n",flips,unsigned(observed.screen),observed.selected,buttons);
                 std::fflush(stdout);
             }
         }
     }
-    if(!std::getenv("MHFU_LOAD_TRACE")) return;
+    if(!::portablekit::fu::env_once<"MHFU_LOAD_TRACE">()) return;
     static unsigned frame=0;
     if(++frame%30!=1) return;
     const auto state=m.load32(0x089cc558);

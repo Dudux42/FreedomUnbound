@@ -1,12 +1,57 @@
+# Freedom Unbound — Alpha 0.1.7
+
+18 December 2026 · Windows x64 · `v0.1.7-alpha`
+
+## Saves
+
+- **Local Saves folder:** saves now live in a `Saves` folder next to
+  `FreedomUnbound.exe` instead of on `C:`. On first start, existing saves and
+  Equipment Wishlist pins are copied over, and the originals on `C:` are left
+  untouched. If the game folder is not writable (for example under
+  `Program Files`), saves stay on `C:` and the Saves screen shows a notice.
+- Import, export and automatic backups use the same `Saves` folder.
+- `portable.txt` still keeps settings, logs and mods in `data`, while saves
+  stay in `Saves`.
+- **Copy `Saves` out before deleting an old game folder.**
+
+## Fixes
+
+- **"Lower frame rate when behind" (Auto FPS):** the frame rate now steps down
+  from 60 to 45 to 30 FPS and climbs back up on its own, instead of getting
+  stuck at 30.
+- **Language flags:** switching the launcher language with the flags now works.
+- **Mod catalog:** mods listed on their own release no longer make the catalog
+  report "invalid or duplicate entry".
+
+## Mods
+
+- **Weapon Upgrade Tree** (**F8** while it is enabled) and **Solo Guildhall
+  Scaling** are available as separate downloads from the in-game mod catalog
+  (**F9**).
+- **Camera Unbound** fixes **LB** snapping the camera back behind your hunter.
+- Mod packs are separate downloads, not bundled.
+
+## Known issues
+
+- HD texture packs can still pop in. A fix is planned for 0.1.8.
+- LAN multiplayer (Host/Join before boot) is untested.
+- In the equipment shop preview, weapon and armour models can draw behind the
+  hunter.
+- Some PCs may see occasional stutter with audio dropouts.
+- Frame interpolation can distort the background inside the hunter's house.
+- The Gathering Map hints are currently shown in English only.
+
 # Freedom Unbound — Alpha 0.1.6
 
 31 October 2026 · Windows x64 · `v0.1.6-alpha`
 
 ## Equipment Wishlist and mods
 
-- **Equipment Wishlist:** you can now pin equipment from any page of the smithy
-  list, not only the first. The smithy's **Pin materials** and **Remove pin**
-  hints follow the launcher language.
+- **Equipment Wishlist mod (separate download):** the wishlist is a mod, not
+  part of the launcher. With that mod installed and switched on, you can now pin
+  equipment from any page of the smithy list, not only the first, and its
+  **Pin materials** and **Remove pin** hints follow the launcher language.
+  Without the mod, F7 does nothing.
 - **Mod support:** this release includes the support needed for the **Weapon
   Upgrade Tree** and **Solo Guildhall Scaling** mods. Both are separate
   downloads, released shortly after 0.1.6. While Weapon Upgrade Tree is on,
@@ -69,9 +114,7 @@
 
 - Save-screen error messages and the **Game data** label follow the launcher
   language, including Brazilian Portuguese.
-- The application name is **FreedomUnbound**. The standalone save editor checks
-  both executable names, `FreedomUnbound.exe` and `FreedomUniteNative.exe`, to
-  see whether the game is running.
+- The application name is **FreedomUnbound**.
 - Installing a mod version that is already installed now says **mod is already
   installed**. Installing an older version asks **A newer version is already
   installed. replace it?** with Yes/No (No is selected first). Both apply to
@@ -153,8 +196,7 @@ completed multiplayer quests, rewards and save/reload are still pending in the
 recorded LAN validation. See LAN_MULTIPLAYER.md and the feature guides.
 
 This package contains no game image, extracted original executable, personal
-saves, installed mod packs or game-derived preview caches. The standalone save
-editor is not included.
+saves, installed mod packs or game-derived preview caches.
 
 ## AI-use disclosure
 

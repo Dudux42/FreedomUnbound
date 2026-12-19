@@ -695,6 +695,150 @@ index cddc85a..e451ea8 100644
      std::vector<std::uint8_t> shared_;  // for each older draw: its key had several newer draws
      Matching result_;
      // The previous pair's camera motion, when that pair was blended.
+diff --git a/host/gpu/frame_pacing.cpp b/host/gpu/frame_pacing.cpp
+index f4ba161..c6919a7 100644
+--- a/host/gpu/frame_pacing.cpp
++++ b/host/gpu/frame_pacing.cpp
+@@ -150,10 +150,24 @@ void RateGovernor::set_requested(double rate) {
+     index_ = ladder_.size() - 1u;
+     blocked_.assign(ladder_.size(), 0);
+     block_length_.assign(ladder_.size(), kBlockSeconds);
+-    slow_seconds_ = skipping_seconds_ = spare_seconds_ = wait_up_ = 0;
++    slow_seconds_ = skipping_seconds_ = spare_seconds_ = wait_up_ = settle_ = 0;
+     reason_ = "";
+ }
+ 
++void RateGovernor::settle() noexcept {
++    settle_ = kSettleSeconds;
++    slow_seconds_ = skipping_seconds_ = spare_seconds_ = 0;
++}
++
++void RateGovernor::scene_changed() noexcept {
++    for (int &seconds : blocked_) seconds = 0;
++    for (int &seconds : block_length_) seconds = kBlockSeconds;
++    wait_up_ = 0;
++    settle();
++    settle_ = kLoadSettleSeconds;
++    costs_stale_ = true;
++}
++
+ void RateGovernor::set_automatic(bool automatic) {
+     if (automatic_ == automatic) return;
+     automatic_ = automatic;
+@@ -186,25 +200,35 @@ bool RateGovernor::update(const Second &second) {
+     for (int &seconds : blocked_) seconds = std::max(0, seconds - 1);
+     wait_up_ = std::max(0, wait_up_ - 1);
+     if (!automatic_ || (index_ == 0u && ladder_.size() == 1u)) return false;
++    // A load, or the seconds just after it or a pause: presents fall due
++    // while the game reads or stands still, and come late or are skipped
++    // whatever the rate. They are not counted against it, nor for it.
++    if (second.loading) settle();
++    if (settle_ > 0) {
++        if (!second.loading) --settle_;
++        slow_seconds_ = skipping_seconds_ = spare_seconds_ = 0;
++        return false;
++    }
++    // A second that presented between flips measured the costs afresh.
++    if (second.interpolation_ms > 0.0) costs_stale_ = false;
+     const double current_cost = cost_ms(rate(), second);
+ 
+     // Behind real time, or keeping up only by using every moment, while
+-    // presents cost something: drop at once to the fastest rate whose
+-    // presents fit into what the game is short of. Without spare time the
++    // presents cost something: step down one rate. Without spare time the
+     // game's frames come later and later after their moments, and the
+     // presents waiting for them are skipped.
+     // A load or a stall slows the game too, with presents that cost little:
+     // they are blamed only when they take at least half of what is missing.
+     const bool slow = second.speed < kSlowSpeed;
+-    const bool no_spare = second.idle_ms < kMinIdleMs;
++    // Ahead of real time the kernel is catching up after a stall and does
++    // not wait by design: that is not a lack of spare time.
++    const bool no_spare = second.idle_ms < kMinIdleMs && second.speed < kCatchUpSpeed;
+     const double missing_ms = std::max(0.0, 1.0 - second.speed) * static_cast<double>(game_frame_us()) / 1000.0 +
+                               std::max(0.0, kMinIdleMs - second.idle_ms);
+     if (index_ > 0u && (slow || no_spare) && second.interpolation_ms >= std::max(kMinCostMs, 0.5 * missing_ms) &&
+         second.idle_ms < second.interpolation_ms) {
+         if (++slow_seconds_ >= 2) {
+-            std::size_t index = index_ - 1u;
+-            while (index > 0u && cost_ms(ladder_[index], second) > current_cost - missing_ms - kMarginMs) --index;
+-            step_to(index, slow ? "the game fell behind real time" : "the game had no time to spare");
++            step_to(index_ - 1u, slow ? "the game fell behind real time" : "the game had no time to spare");
+             return true;
+         }
+     } else {
+@@ -227,11 +251,17 @@ bool RateGovernor::update(const Second &second) {
+     // Spare time for a faster rate's extra presents, for a few seconds: the
+     // fastest one the costs measured so far say fits, and that is not
+     // waiting after it failed.
++    // At the game's own rate interpolation is off: this second measures no
++    // present costs, and the swapchain's wait for an image is counted as a
++    // display wait, not as idle_ms (only kernel and present_until sleeps
++    // are). If the game is keeping up, that is room to try a faster rate.
+     std::size_t faster = index_;
+     if (wait_up_ == 0 && second.speed >= kSteadySpeed) {
++        const bool idle_known = second.interpolation_ms > 0.0 && presents_per_frame(rate()) > 1.0;
+         for (std::size_t index = index_ + 1u; index < ladder_.size(); ++index) {
+             if (blocked_[index] != 0) break;
+-            if (second.idle_ms < cost_ms(ladder_[index], second) - current_cost + kMarginMs) break;
++            const double extra = costs_stale_ ? 0.0 : cost_ms(ladder_[index], second) - current_cost;
++            if (idle_known && second.idle_ms < extra + kMarginMs) break;
+             faster = index;
+         }
+     }
+diff --git a/host/gpu/frame_pacing.hpp b/host/gpu/frame_pacing.hpp
+index 5ecd057..8af4fea 100644
+--- a/host/gpu/frame_pacing.hpp
++++ b/host/gpu/frame_pacing.hpp
+@@ -121,6 +121,7 @@ struct Second {
+     std::uint32_t presents{};      // presents between flips this second
+     std::uint32_t skipped{};       // grid moments passed over this second
+     std::uint32_t blocked{};       // presents dropped: the display had no image free
++    bool loading{};                // the game read the disc, or a load ran fast, during this second
+ };
+ 
+ // Picks the rate from the setting down to the game's own, so that interpolation never
+@@ -146,6 +147,14 @@ public:
+     // reason in reason().
+     bool update(const Second &second);
+     [[nodiscard]] const char *reason() const noexcept { return reason_; }
++    // The game stood still or changed scene: the next kSettleSeconds say
++    // nothing about the rate, either way (frames come at odd times while it
++    // catches up).
++    void settle() noexcept;
++    // A load ended: a new scene, with costs of its own. Rates left behind
++    // before it may be tried again once it has settled, rather than wait out
++    // a block earned somewhere else.
++    void scene_changed() noexcept;
+     // CPU time a game frame spends presenting at `rate`, from `second`'s costs.
+     [[nodiscard]] static double cost_ms(double rate, const Second &second) noexcept;
+ 
+@@ -157,9 +166,12 @@ public:
+     static constexpr double kMarginMs = 3.0;          // spare time kept at a faster rate
+     static constexpr int kSecondsBeforeUp = 3;
+     static constexpr int kSecondsAfterDown = 10;
+-    static constexpr int kBlockSeconds = 30;
+-    static constexpr int kMaxBlockSeconds = 300;
++    static constexpr int kBlockSeconds = 30;     // first wait after a rate fails
++    static constexpr int kMaxBlockSeconds = 30;  // later waits do not grow past this
+     static constexpr double kMaxSkippedShare = 0.1;
++    static constexpr int kSettleSeconds = 2;
++    static constexpr int kLoadSettleSeconds = 4;  // after a load: new scene, new costs
++    static constexpr double kCatchUpSpeed = 1.01;  // ahead of real time: catching up after a stall
+ 
+ private:
+     void step_to(std::size_t index, const char *why);
+@@ -172,6 +184,10 @@ private:
+     int skipping_seconds_{};
+     int spare_seconds_{};
+     int wait_up_{};
++    int settle_{};
++    // After a load the present costs measured before it no longer apply; until a
++    // second at a faster rate measures them again, stepping up ignores them.
++    bool costs_stale_{};
+     std::vector<int> blocked_;        // seconds before each rate may be tried again
+     std::vector<int> block_length_;   // how long the next block of each rate lasts
+     const char *reason_{""};
 diff --git a/host/gpu/ge_state.cpp b/host/gpu/ge_state.cpp
 index 48af218..59692e1 100644
 --- a/host/gpu/ge_state.cpp
@@ -1399,7 +1543,7 @@ index 4d4c222..74307fc 100644
      std::filesystem::path directory_;
      TexturePackOptions options_;
 diff --git a/host/gpu/vulkan_renderer.cpp b/host/gpu/vulkan_renderer.cpp
-index 43aa31e..291b459 100644
+index 43aa31e..6c5931a 100644
 --- a/host/gpu/vulkan_renderer.cpp
 +++ b/host/gpu/vulkan_renderer.cpp
 @@ -1,7 +1,10 @@
@@ -1702,7 +1846,18 @@ index 43aa31e..291b459 100644
      VkInstance instance{};
      VkSurfaceKHR surface{};
      VkPhysicalDevice physical_device{};
-@@ -1143,6 +1271,15 @@ struct VulkanRenderer::Impl {
+@@ -1125,6 +1253,10 @@ struct VulkanRenderer::Impl {
+     // A load running fast: presents are thinned out (set_fast_forward).
+     bool fast_forward{};
+     std::chrono::steady_clock::time_point fast_forward_shown{};
++    // The game is loading (set_loading), and was at some point since the
++    // governor last measured a second.
++    bool loading{};
++    bool loading_seen{};
+     // Per-frame tally, so "no 3D" can be told from "3D drawn somewhere else".
+     std::uint32_t frame_through_draws{};
+     std::uint32_t frame_transformed_draws{};
+@@ -1143,6 +1275,15 @@ struct VulkanRenderer::Impl {
      // The yaw of the previous traced frame, so each line can carry the turn.
      float traced_yaw{};
      CameraReading reading{};
@@ -1718,7 +1873,7 @@ index 43aa31e..291b459 100644
      bool pass_active{};
      VkRenderPass render_pass{};
      // The same pass with the colour (bit 0) or depth (bit 1) attachment not
-@@ -1530,8 +1667,20 @@ struct VulkanRenderer::Impl {
+@@ -1530,8 +1671,20 @@ struct VulkanRenderer::Impl {
      // is off or no pack is installed; turning the setting on or off takes
      // effect at the next begin_frame().
      std::unique_ptr<TexturePack> pack;
@@ -1739,7 +1894,7 @@ index 43aa31e..291b459 100644
      bool pack_wanted{};
      bool pack_applied{};
      bool pack_held{};    // an import is swapping the pack's folder: none is open
-@@ -2020,6 +2169,37 @@ bool VulkanRenderer::available() const noexcept { return impl_ && impl_->ready;
+@@ -2020,6 +2173,37 @@ bool VulkanRenderer::available() const noexcept { return impl_ && impl_->ready;
  bool VulkanRenderer::quit_requested() const noexcept { return impl_ && impl_->quit; }
  std::uint64_t VulkanRenderer::frames_presented() const noexcept { return impl_ ? impl_->frames : 0u; }
  CameraReading VulkanRenderer::camera() const noexcept { return impl_ ? impl_->reading : CameraReading{}; }
@@ -1777,7 +1932,7 @@ index 43aa31e..291b459 100644
  std::uint64_t VulkanRenderer::draws_submitted() const noexcept { return impl_ ? impl_->draws : 0u; }
  
  bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error) {
-@@ -2072,10 +2252,13 @@ bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error
+@@ -2072,10 +2256,13 @@ bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error
  #endif
      impl.window = SDL_CreateWindow(config.title.c_str(), static_cast<int>(kPspWidth * window_scale),
                                     static_cast<int>(kPspHeight * window_scale), window_flags);
@@ -1791,7 +1946,7 @@ index 43aa31e..291b459 100644
  
      std::uint32_t extension_count = 0u;
      const char *const *sdl_extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
-@@ -3222,7 +3405,7 @@ void VulkanRenderer::Impl::submit_and_present(VkCommandBuffer commands, VkFence
+@@ -3222,7 +3409,7 @@ void VulkanRenderer::Impl::submit_and_present(VkCommandBuffer commands, VkFence
                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
          } else {
              // Behind the setup screens: the dark brown of the project's logo.
@@ -1800,7 +1955,7 @@ index 43aa31e..291b459 100644
              const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};
              vkCmdClearColorImage(commands, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &background, 1u,
                                   &range);
-@@ -3321,11 +3504,13 @@ void VulkanRenderer::Impl::write_capture(VkFence fence) {
+@@ -3321,11 +3508,13 @@ void VulkanRenderer::Impl::write_capture(VkFence fence) {
      void *mapped = nullptr;
      vkMapMemory(device, capture_memory, 0u, VK_WHOLE_SIZE, 0u, &mapped);
      const bool bgra = swapchain_format == VK_FORMAT_B8G8R8A8_UNORM || swapchain_format == VK_FORMAT_B8G8R8A8_SRGB;
@@ -1817,7 +1972,7 @@ index 43aa31e..291b459 100644
          std::cout << "[render] cannot write " << capture_path << std::endl;
      vkUnmapMemory(device, capture_memory);
      vkDestroyBuffer(device, capture_buffer, nullptr);
-@@ -3803,7 +3988,7 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
+@@ -3803,7 +3992,7 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
              const std::uint16_t seen = update_max_seen_v(texture.max_seen_v, drawn_max_v(call), call.through);
              if (seen != texture.max_seen_v) {
                  texture.max_seen_v = seen;
@@ -1826,7 +1981,7 @@ index 43aa31e..291b459 100644
              }
          }
          return texture;
-@@ -3818,8 +4003,12 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
+@@ -3818,8 +4007,12 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
      }
      // Decoded in the background when it can be: copied out of guest memory
      // now, uploaded when the frame is submitted (finish_pending_textures).
@@ -1840,7 +1995,7 @@ index 43aa31e..291b459 100644
          job = std::make_shared<DecodeJob>();
          if (!snapshot_texture(memory, state, job->snapshot)) job.reset();
      }
-@@ -3849,6 +4038,16 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
+@@ -3849,6 +4042,16 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
          }();
          dumper->dump(memory, state, max_seen_v, pack ? pack->options() : kDumpOptions, pixels.data());
      }
@@ -1857,7 +2012,7 @@ index 43aa31e..291b459 100644
  
      // <prefix>_TEXTURE_CACHE_LIMIT keeps fewer textures, to test eviction.
      static const std::size_t cache_limit = [] {
-@@ -3888,7 +4087,7 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
+@@ -3888,7 +4091,7 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
      texture.max_seen_v = max_seen_v;
      // The pack's hash reads the whole texture, so it is taken here, once per
      // upload, and never on the per-draw path above.
@@ -1866,7 +2021,7 @@ index 43aa31e..291b459 100644
      Texture &cached = textures.emplace(key, std::move(texture)).first->second;
      memo->texture = &cached;
      memo->erased = textures_erased;
-@@ -3898,9 +4097,13 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
+@@ -3898,9 +4101,13 @@ VulkanRenderer::Impl::Texture &VulkanRenderer::Impl::texture_for(const GuestMemo
  VkDescriptorSet VulkanRenderer::Impl::texture_descriptor(const GuestMemory &memory, const DrawCall &call) {
      const perf::SplitScope split(perf::Split::Texture);
      Texture &texture = texture_for(memory, call);
@@ -1882,7 +2037,7 @@ index 43aa31e..291b459 100644
              ++replaced_draws;
              return replaced;
          }
-@@ -3908,6 +4111,66 @@ VkDescriptorSet VulkanRenderer::Impl::texture_descriptor(const GuestMemory &memo
+@@ -3908,6 +4115,66 @@ VkDescriptorSet VulkanRenderer::Impl::texture_descriptor(const GuestMemory &memo
      return texture.descriptor;
  }
  
@@ -1949,7 +2104,7 @@ index 43aa31e..291b459 100644
  void VulkanRenderer::Impl::apply_texture_pack() {
      const bool wanted = pack_wanted && !pack_held;
      if (pack_applied == wanted && !pack_reload) return;
-@@ -3928,8 +4191,55 @@ void VulkanRenderer::Impl::apply_texture_pack() {
+@@ -3928,8 +4195,55 @@ void VulkanRenderer::Impl::apply_texture_pack() {
      ++textures_erased;
      list_texture_keys.clear();
      last_texture = nullptr;
@@ -2005,7 +2160,7 @@ index 43aa31e..291b459 100644
      if (!wanted) {
          pack_status = pack_held ? "Updating" : "Off";
          return;
-@@ -3951,6 +4261,8 @@ void VulkanRenderer::Impl::apply_texture_pack() {
+@@ -3951,6 +4265,8 @@ void VulkanRenderer::Impl::apply_texture_pack() {
          return;
      }
      pack_status = std::to_string(pack->entry_count()) + " textures";
@@ -2014,7 +2169,7 @@ index 43aa31e..291b459 100644
      std::cout << "[texpack] " << pack->entry_count() << " textures from " << folder.string() << "\n";
  }
  
-@@ -4685,8 +4997,29 @@ bool VulkanRenderer::pump_events() {
+@@ -4685,8 +5001,29 @@ bool VulkanRenderer::pump_events() {
          if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button < 32u)
              impl_->mouse_buttons &= ~(1u << event.button.button);
          if (impl_->event_hook && impl_->event_hook(event)) continue;
@@ -2044,7 +2199,7 @@ index 43aa31e..291b459 100644
      }
      // Only sample while the window has focus: a key still down when focus is
      // lost stays down in SDL's snapshot, which the guest sees as a held
-@@ -4710,6 +5043,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4710,6 +5047,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      Impl *const impl_ = this;
      // While a menu or the on-screen keyboard is open, nothing reaches the game.
      if (!impl_->game_input) {
@@ -2052,7 +2207,7 @@ index 43aa31e..291b459 100644
          impl_->pad = PadState{};
          return;
      }
-@@ -4731,10 +5065,11 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4731,10 +5069,11 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      int analog_y = typed.stick_y;
      // Camera keys push the second stick fully, as a right stick would: in
      // the D-pad mode they press the D-pad instead, and with it off, nothing.
@@ -2066,7 +2221,7 @@ index 43aa31e..291b459 100644
          if (typed.camera_x < 0) pad.buttons |= 0x0080u;
          if (typed.camera_x > 0) pad.buttons |= 0x0020u;
          if (typed.camera_y < 0) pad.buttons |= 0x0010u;
-@@ -4742,7 +5077,8 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4742,7 +5081,8 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      }
  
      // The gamepad adds to the same bits and offsets, so both sources are live.
@@ -2076,7 +2231,7 @@ index 43aa31e..291b459 100644
      // So do the on-screen controls.
      if (impl_->touch_visible) {
          pad.buttons |= impl_->touch.buttons();
-@@ -4772,6 +5108,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4772,6 +5112,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      }
      impl_->suppressed_buttons &= pad.buttons;
      pad.buttons &= ~impl_->suppressed_buttons;
@@ -2084,7 +2239,7 @@ index 43aa31e..291b459 100644
      if (pad_tuning().trace && (pad.buttons != impl_->pad.buttons || pad.analog_x != impl_->pad.analog_x ||
                                 pad.analog_y != impl_->pad.analog_y || pad.right_x != impl_->pad.right_x ||
                                 pad.right_y != impl_->pad.right_y)) {
-@@ -4825,7 +5162,7 @@ void VulkanRenderer::set_event_hook(std::function<bool(const SDL_Event &)> hook)
+@@ -4825,7 +5166,7 @@ void VulkanRenderer::set_event_hook(std::function<bool(const SDL_Event &)> hook)
  void VulkanRenderer::set_game_input(bool enabled) {
      if (!impl_) return;
      if (enabled && !impl_->game_input) impl_->suppress_held = true;
@@ -2093,7 +2248,7 @@ index 43aa31e..291b459 100644
      impl_->game_input = enabled;
  }
  
-@@ -5025,7 +5362,37 @@ void VulkanRenderer::set_fullscreen(bool fullscreen) {
+@@ -5025,7 +5366,37 @@ void VulkanRenderer::set_fullscreen(bool fullscreen) {
  #if defined(__ANDROID__)
      fullscreen = true;
  #endif
@@ -2132,7 +2287,7 @@ index 43aa31e..291b459 100644
      impl_->swapchain_dirty = true;
  }
  
-@@ -5080,6 +5447,13 @@ void VulkanRenderer::set_texture_pack(bool enabled) {
+@@ -5080,6 +5451,13 @@ void VulkanRenderer::set_texture_pack(bool enabled) {
      if (impl_) impl_->pack_wanted = enabled;
  }
  
@@ -2146,7 +2301,7 @@ index 43aa31e..291b459 100644
  std::string VulkanRenderer::texture_pack_status() const {
      if (!impl_) return {};
      const Impl &impl = *impl_;
-@@ -5090,6 +5464,10 @@ std::string VulkanRenderer::texture_pack_status() const {
+@@ -5090,6 +5468,10 @@ std::string VulkanRenderer::texture_pack_status() const {
             std::to_string(impl.replacements.resident_bytes() >> 20u) + " MB)";
  }
  
@@ -2157,7 +2312,7 @@ index 43aa31e..291b459 100644
  void VulkanRenderer::reload_texture_pack() {
      if (impl_) impl_->pack_reload = true;
  }
-@@ -5196,7 +5574,13 @@ bool VulkanRenderer::initialize_ui(std::string &error) {
+@@ -5196,7 +5578,13 @@ bool VulkanRenderer::initialize_ui(std::string &error) {
      info.Device = impl.device;
      info.QueueFamily = impl.queue_family;
      info.Queue = impl.queue;
@@ -2172,7 +2327,7 @@ index 43aa31e..291b459 100644
      info.MinImageCount = impl.swapchain_min_images;
      // ImGui keeps this many vertex and index buffers and writes the next one
      // for each draw of the interface. Two frames in flight and two presents
-@@ -5270,6 +5654,13 @@ void VulkanRenderer::begin_frame() {
+@@ -5270,6 +5658,13 @@ void VulkanRenderer::begin_frame() {
      impl.collect_writeback(impl.slot, false);
      impl.report_pipelines(false);
      impl.apply_texture_pack();
@@ -2186,7 +2341,7 @@ index 43aa31e..291b459 100644
      impl.replacements.begin_frame(impl.frames);
      if (texture_pack_trace() && impl.pack && impl.frames % 60u == 0u) {
          std::cout << "[texpack] frame " << impl.frames << ": " << impl.replaced_draws << " draws replaced in 60 frames, "
-@@ -5405,6 +5796,7 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
+@@ -5405,6 +5800,7 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
  }
  
  bool VulkanRenderer::gpu_decode() const {
@@ -2194,7 +2349,7 @@ index 43aa31e..291b459 100644
      if (!impl_ || !impl_->ready || !impl_->gpu_decode_available) return false;
      // Off unless <prefix>_GPU_DECODE=1 asks for it: on the Steam Deck (radv)
      // the raw vertex path hung the GPU (ring gfx timeout) at the character
-@@ -5435,8 +5827,18 @@ void VulkanRenderer::begin_display_list() {
+@@ -5435,8 +5831,18 @@ void VulkanRenderer::begin_display_list() {
  void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
      Impl &impl = *impl_;
      if (!impl.ready) return;
@@ -2213,7 +2368,7 @@ index 43aa31e..291b459 100644
      // Presents between flips fall due while the game draws, too: a busy
      // frame spends most of its time in here.
      if (impl.cycle_active && (++impl.draws_since_poll & 15u) == 0u)
-@@ -5742,6 +6144,20 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
+@@ -5742,6 +6148,20 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
          ++impl.frame_through_draws;
      } else {
          ++impl.frame_transformed_draws;
@@ -2234,7 +2389,7 @@ index 43aa31e..291b459 100644
          // Only <prefix>_TRACE_3D reads it: a map insert per draw otherwise.
          if (trace3d) ++impl.frame_transformed_targets[call.target.color_address];
          if (watch_camera) {
-@@ -6673,14 +7089,14 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
+@@ -6673,14 +7093,14 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
          return text != nullptr && (std::strcmp(text, "frames") == 0 || std::strcmp(text, "presents") == 0);
      }();
      if (trace_frames) {
@@ -2251,7 +2406,7 @@ index 43aa31e..291b459 100644
                      "shared, up to %.0f units, kept up to %.0f)%s%s%s\n",
                      static_cast<unsigned long long>(frames), matching.eligible_older, matching.eligible_newer,
                      matching.matched, static_cast<double>(matching.camera_angle_degrees),
-@@ -6688,7 +7104,7 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
+@@ -6688,7 +7108,7 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
                      static_cast<double>(matching.max_rejected_motion), static_cast<double>(matching.max_own_motion),
                      matching.continued ? " (continued)" : "",
                      matching.cut != nullptr ? " cut: " : "", matching.cut != nullptr ? matching.cut : "");
@@ -2260,7 +2415,7 @@ index 43aa31e..291b459 100644
      }
  }
  
-@@ -6834,7 +7250,7 @@ bool VulkanRenderer::Impl::present_between(const pacing::PresentClock::Present &
+@@ -6834,7 +7254,7 @@ bool VulkanRenderer::Impl::present_between(const pacing::PresentClock::Present &
          return text != nullptr && std::strcmp(text, "presents") == 0;
      }();
      if (trace_presents)
@@ -2269,7 +2424,7 @@ index 43aa31e..291b459 100644
                      static_cast<double>(present.time_us - newer_frame.moment_us) / 1000.0,
                      static_cast<double>(present.t),
                      blended ? "blended" : image == newer_image.color ? "newer" : "older",
-@@ -7114,7 +7530,7 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7114,7 +7534,7 @@ void VulkanRenderer::Impl::report_interpolation() {
      if (trace_interpolation) {
          std::string cuts;
          for (const auto &[reason, count] : stats.cuts) cuts += ", " + reason + " " + std::to_string(count);
@@ -2278,7 +2433,7 @@ index 43aa31e..291b459 100644
                      "%.2f deg %.2f units, %u continued; cuts %s; presents %u, %u blended (%.2f ms each, %.2f "
                      "recording %.0f draw calls, gpu %.2f ms), %u plain (%.2f ms each), %u skipped, late up to %.1f "
                      "ms; delay %.1f ms (code %.1f ms)\n",
-@@ -7132,17 +7548,17 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7132,17 +7552,17 @@ void VulkanRenderer::Impl::report_interpolation() {
                      plain != 0u ? ms(stats.plain_time) / plain : 0.0, stats.skipped, ms(stats.max_late),
                      static_cast<double>(present_clock.delay_us()) / 1000.0,
                      static_cast<double>(present_clock.work_us()) / 1000.0);
@@ -2299,8 +2454,12 @@ index 43aa31e..291b459 100644
      }
      const perf::Summary &summary = perf::last_second();
      if (summary.valid && summary.second != governor_second) {
-@@ -7158,11 +7574,11 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7156,13 +7576,15 @@ void VulkanRenderer::Impl::report_interpolation() {
+         second.presents = stats.presents;
+         second.skipped = stats.skipped + stats.over_budget;
          second.blocked = stats.blocked;
++        second.loading = loading || loading_seen || fast_forward;
++        loading_seen = loading;
          const double before = governor.rate();
          if (governor.update(second)) {
 -            std::printf("[interp] frame rate %.0f -> %.0f: %s (speed %.0f%%, spare %.1f ms a frame, %.2f ms a "
@@ -2313,7 +2472,7 @@ index 43aa31e..291b459 100644
          }
          perf::set_frame_rate_info(governor.rate(), governor.requested());
      }
-@@ -7331,6 +7747,7 @@ bool VulkanRenderer::present(std::uint32_t display_address,
+@@ -7331,6 +7753,7 @@ bool VulkanRenderer::present(std::uint32_t display_address,
          }
      }
      impl.frame_views.clear();
@@ -2321,8 +2480,28 @@ index 43aa31e..291b459 100644
      impl.frame_through_draws = 0u;
      impl.frame_transformed_draws = 0u;
      impl.frame_transformed_vertices = 0u;
+@@ -7486,8 +7909,19 @@ void VulkanRenderer::set_fast_forward(bool on) {
+     impl_->fast_forward_shown = {};
+ }
+ 
++void VulkanRenderer::set_loading(bool on) {
++    if (!impl_) return;
++    Impl &impl = *impl_;
++    if (on) impl.loading_seen = true;
++    if (impl.loading == on) return;
++    impl.loading = on;
++    if (!on) impl.governor.scene_changed();
++}
++
+ void VulkanRenderer::pause_interpolation() {
+     if (!impl_) return;
++    // Presents fall due while it stands still: not the rate's fault.
++    impl_->governor.settle();
+     // The game stands still: the presents it had scheduled are dropped and
+     // the frames' moments start over when it resumes.
+     impl_->present_clock.reset();
 diff --git a/host/gpu/vulkan_renderer.hpp b/host/gpu/vulkan_renderer.hpp
-index d9e1803..b9f5c12 100644
+index d9e1803..d3435bb 100644
 --- a/host/gpu/vulkan_renderer.hpp
 +++ b/host/gpu/vulkan_renderer.hpp
 @@ -80,6 +80,13 @@ struct RendererConfig {
@@ -2339,7 +2518,18 @@ index d9e1803..b9f5c12 100644
      VulkanRenderer();
      ~VulkanRenderer();
      VulkanRenderer(const VulkanRenderer &) = delete;
-@@ -206,9 +213,15 @@ public:
+@@ -162,6 +169,10 @@ public:
+     // kFastForwardPresentInterval ago; the others are drawn and not shown, and
+     // frame interpolation waits until it is over.
+     void set_fast_forward(bool on);
++    // The game is loading, fast or not. Seconds with a load in them do not
++    // move the Auto frame rate, and the end of a load lets it try the rate
++    // asked for again.
++    void set_loading(bool on);
+     void set_frame_rate(settings::FrameRate rate);
+     // On, the frame rate steps down by itself rather than slow the game.
+     void set_frame_rate_auto(bool automatic);
+@@ -206,9 +217,15 @@ public:
      void set_texture_pack(bool enabled);
      // For the menu: "Off", "Not installed", or how many textures the pack has
      // and how many of them are on the GPU.
@@ -2355,7 +2545,7 @@ index d9e1803..b9f5c12 100644
      // While held, no pack is open, so an import can move its folder; true
      // from texture_pack_held() once the pack has been closed.
      void hold_texture_pack(bool hold);
-@@ -271,8 +284,17 @@ public:
+@@ -271,8 +288,17 @@ public:
      [[nodiscard]] std::uint64_t frames_presented() const noexcept;
      [[nodiscard]] std::uint64_t draws_submitted() const noexcept;
      [[nodiscard]] CameraReading camera() const noexcept;
@@ -2374,10 +2564,10 @@ index d9e1803..b9f5c12 100644
      std::unique_ptr<Impl> impl_;
  };
 diff --git a/host/hle/hle_media.cpp b/host/hle/hle_media.cpp
-index 3b3727d..a94e98a 100644
+index 3b3727d..db1de7c 100644
 --- a/host/hle/hle_media.cpp
 +++ b/host/hle/hle_media.cpp
-@@ -285,6 +285,7 @@ void present_frame(Runtime &rt) {
+@@ -285,10 +285,13 @@ void present_frame(Runtime &rt) {
          renderer.upload_frame(address, rt.memory().raw_pointer(address, bytes), display.width, display.height,
                                display.buffer_width);
      }
@@ -2385,7 +2575,13 @@ index 3b3727d..a94e98a 100644
      ui::draw_over_game();
      renderer.write_back_frame(rt.memory());
      // A load running fast flips far more often than the display refreshes.
-@@ -982,8 +983,8 @@ void register_audio(HleRegistrar &hle) {
+     renderer.set_fast_forward(fast_loading::active());
++    // Loads, fast or not, are kept out of the Auto frame rate's measure.
++    renderer.set_loading(fast_loading::loading());
+     // The real time the frame stands for, which frame interpolation spaces
+     // its presents by: that of the vblank the game's frame started from.
+     const bool presented = renderer.present(address, kernel().real_time_of(frame_start_us(kernel().last_vblank_us())));
+@@ -982,8 +985,8 @@ void register_audio(HleRegistrar &hle) {
      // generator at that clock instead of a sample, from its next key on.
      hle.try_add("sceSasCore", "__sceSasSetNoise", [](Runtime &, AllegrexContext &ctx) {
          audio::sas_core(arg(ctx, 0)).set_noise(arg(ctx, 1), arg(ctx, 2));
@@ -3468,6 +3664,586 @@ index 896f5ef..4bd4a81 100644
  // "Set up game data again" in the in-game menu: the game quits, and the
  // program starts again with --install once it has shut down.
  void request_setup_on_exit();
+diff --git a/host/install/user_data.cpp b/host/install/user_data.cpp
+index 536eeb8..a26d540 100644
+--- a/host/install/user_data.cpp
++++ b/host/install/user_data.cpp
+@@ -1,126 +1,289 @@
+-#include "../profile.hpp"
+-#include "install/user_data.hpp"
+-
+-#include "psprecomp/common.hpp"
+-
+-#include <cstdlib>
+-#include <fstream>
+-#include <system_error>
+-
+-#if defined(PORTABLEKIT_HAS_SDL)
+-#include <SDL3/SDL_filesystem.h>
+-#include <SDL3/SDL_stdinc.h>
+-#endif
+-
+-namespace portablekit::install {
+-namespace {
+-
+-
+-
+-
+-std::string trim(const std::string &text) {
+-    const auto first = text.find_first_not_of(" \t\r\n");
+-    if (first == std::string::npos) return {};
+-    const auto last = text.find_last_not_of(" \t\r\n");
+-    return text.substr(first, last - first + 1u);
+-}
+-
+-#if !defined(PORTABLEKIT_HAS_SDL)
+-std::filesystem::path environment_path(const char *name) {
+-    const char *value = std::getenv(name);
+-    return value != nullptr && *value != '\0' ? path_from_utf8(value) : std::filesystem::path{};
+-}
+-#endif
+-
+-} // namespace
+-
+-std::string path_to_utf8(const std::filesystem::path &path) {
+-    const std::u8string text = path.u8string();
+-    return {text.begin(), text.end()};
+-}
+-
+-std::filesystem::path path_from_utf8(const std::string &text) {
+-    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+-}
+-
+-std::filesystem::path user_data_directory() {
+-    if (const char *dir = portablekit::env("DATA_DIR"); dir != nullptr && *dir != '\0') return path_from_utf8(dir);
+-#if defined(PORTABLEKIT_HAS_SDL)
+-    char *pref = SDL_GetPrefPath(portablekit::game().data_organization, portablekit::game().data_application);
+-    if (pref == nullptr) throw psprecomp::Error(std::string("Cannot determine the user data directory: ") + SDL_GetError());
+-    std::filesystem::path result = path_from_utf8(pref);
+-    SDL_free(pref);
+-    return result;
+-#else
+-    // The locations SDL_GetPrefPath uses, so builds with and without SDL agree.
+-    std::filesystem::path base;
+-#if defined(_WIN32)
+-    base = environment_path("APPDATA");
+-#elif defined(__APPLE__)
+-    if (const auto home = environment_path("HOME"); !home.empty()) base = home / "Library" / "Application Support";
+-#else
+-    base = environment_path("XDG_DATA_HOME");
+-    if (const auto home = environment_path("HOME"); base.empty() && !home.empty()) base = home / ".local" / "share";
+-#endif
+-    if (base.empty()) throw psprecomp::Error(std::string("Cannot determine the user data directory; set ") + portablekit::env_name("DATA_DIR"));
+-    return base / portablekit::game().data_organization / portablekit::game().data_application;
+-#endif
+-}
+-
+-SettingsEntries read_settings_file(const std::filesystem::path &data_dir) {
+-    SettingsEntries entries;
+-    std::ifstream in(data_dir / kSettingsFile);
+-    std::string line;
+-    while (std::getline(in, line)) {
+-        line = trim(line);
+-        if (line.empty() || line[0] == '#') continue;
+-        const auto equals = line.find('=');
+-        if (equals == std::string::npos) continue;
+-        const std::string key = trim(line.substr(0, equals));
+-        if (!key.empty()) entries[key] = trim(line.substr(equals + 1u));
+-    }
+-    return entries;
+-}
+-
+-void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries) {
+-    std::filesystem::create_directories(data_dir);
+-    const std::filesystem::path target = data_dir / kSettingsFile;
+-    const std::filesystem::path partial = data_dir / (std::string(kSettingsFile) + ".part");
+-    {
+-        std::ofstream out(partial, std::ios::trunc);
+-        out << "# Written by " << portablekit::game().app_name
+-            << ": the installer and the in-game menu (Esc, or L3+R3 on a gamepad).\n"
+-            << "# disc_image: the disc image to play from; a relative path is inside this directory.\n";
+-        for (const auto &[key, value] : entries) out << key << "=" << value << "\n";
+-        if (!out) throw psprecomp::Error("Cannot write " + path_to_utf8(partial));
+-    }
+-    std::filesystem::rename(partial, target);
+-}
+-
+-UserSettings load_settings(const std::filesystem::path &data_dir) {
+-    UserSettings settings;
+-    const SettingsEntries entries = read_settings_file(data_dir);
+-    if (const auto found = entries.find("disc_image"); found != entries.end() && !found->second.empty())
+-        settings.disc_image = path_from_utf8(found->second);
+-    return settings;
+-}
+-
+-void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings) {
+-    SettingsEntries entries = read_settings_file(data_dir);
+-    entries["disc_image"] = path_to_utf8(settings.disc_image);
+-    write_settings_file(data_dir, entries);
+-}
+-
+-std::optional<Installation> find_installation(const std::filesystem::path &data_dir) {
+-    std::error_code ec;
+-    const std::filesystem::path executable = data_dir / kExecutableFile;
+-    if (!std::filesystem::is_regular_file(executable, ec)) return std::nullopt;
+-    const UserSettings settings = load_settings(data_dir);
+-    Installation installation;
+-    installation.executable = executable;
+-    installation.disc_image = settings.disc_image.is_absolute() ? settings.disc_image : data_dir / settings.disc_image;
+-    installation.image_copied = !settings.disc_image.is_absolute();
+-    return installation;
+-}
+-
+-} // namespace portablekit::install
++#include "../profile.hpp"
++#include "install/user_data.hpp"
++
++#include "psprecomp/common.hpp"
++
++#include <cstdlib>
++#include <fstream>
++#include <iostream>
++#include <iterator>
++#include <string>
++#include <system_error>
++
++#if defined(_WIN32)
++#ifndef WIN32_LEAN_AND_MEAN
++#define WIN32_LEAN_AND_MEAN
++#endif
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
++
++#if defined(PORTABLEKIT_HAS_SDL)
++#include <SDL3/SDL_filesystem.h>
++#include <SDL3/SDL_stdinc.h>
++#endif
++
++namespace portablekit::install {
++namespace {
++
++
++
++
++std::string trim(const std::string &text) {
++    const auto first = text.find_first_not_of(" \t\r\n");
++    if (first == std::string::npos) return {};
++    const auto last = text.find_last_not_of(" \t\r\n");
++    return text.substr(first, last - first + 1u);
++}
++
++#if !defined(PORTABLEKIT_HAS_SDL)
++std::filesystem::path environment_path(const char *name) {
++    const char *value = std::getenv(name);
++    return value != nullptr && *value != '\0' ? path_from_utf8(value) : std::filesystem::path{};
++}
++#endif
++
++// Portable mode: a portable.txt next to the executable keeps all user data in
++// <exe dir>\data. Existing data elsewhere is never moved or copied.
++std::filesystem::path portable_data_directory() {
++#if defined(_WIN32)
++    std::wstring buffer(32768, L'\0');
++    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
++    if (length == 0u || length >= buffer.size()) return {};
++    const std::filesystem::path folder = std::filesystem::path(buffer.substr(0, length)).parent_path();
++    std::error_code error;
++    if (!std::filesystem::is_regular_file(folder / L"portable.txt", error)) return {};
++    const std::filesystem::path data = folder / L"data";
++    std::filesystem::create_directories(data, error);
++    return data;
++#else
++    return {};
++#endif
++}
++
++} // namespace
++
++// path_to_utf8 and path_from_utf8 are inline in user_data.hpp.
++
++std::filesystem::path user_data_directory() {
++    if (const char *dir = portablekit::env("DATA_DIR"); dir != nullptr && *dir != '\0') return path_from_utf8(dir);
++    if (auto portable = portable_data_directory(); !portable.empty()) return portable;
++#if defined(PORTABLEKIT_HAS_SDL)
++    char *pref = SDL_GetPrefPath(portablekit::game().data_organization, portablekit::game().data_application);
++    if (pref == nullptr) throw psprecomp::Error(std::string("Cannot determine the user data directory: ") + SDL_GetError());
++    std::filesystem::path result = path_from_utf8(pref);
++    SDL_free(pref);
++    return result;
++#else
++    // The locations SDL_GetPrefPath uses, so builds with and without SDL agree.
++    std::filesystem::path base;
++#if defined(_WIN32)
++    base = environment_path("APPDATA");
++#elif defined(__APPLE__)
++    if (const auto home = environment_path("HOME"); !home.empty()) base = home / "Library" / "Application Support";
++#else
++    base = environment_path("XDG_DATA_HOME");
++    if (const auto home = environment_path("HOME"); base.empty() && !home.empty()) base = home / ".local" / "share";
++#endif
++    if (base.empty()) throw psprecomp::Error(std::string("Cannot determine the user data directory; set ") + portablekit::env_name("DATA_DIR"));
++    return base / portablekit::game().data_organization / portablekit::game().data_application;
++#endif
++}
++
++namespace {
++namespace fs = std::filesystem;
++
++void log_saves(const std::string &line) { std::cerr << "[saves] " << line << "\n"; }
++
++fs::path executable_directory() {
++#if defined(_WIN32)
++    std::wstring buffer(32768, L'\0');
++    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
++    if (length == 0u || length >= buffer.size()) return {};
++    return fs::path(buffer.substr(0, length)).parent_path();
++#else
++    return {};
++#endif
++}
++
++// Creates the folder if needed and proves a file can be written in it.
++bool folder_is_writable(const fs::path &folder) {
++    std::error_code error;
++    fs::create_directories(folder, error);
++    if (error || !fs::is_directory(folder, error)) return false;
++    const fs::path probe = folder / ".write-test";
++    {
++        std::ofstream out(probe, std::ios::binary | std::ios::trunc);
++        out << "ok";
++        out.flush();
++        if (!out) return false;
++    }
++    fs::remove(probe, error);
++    return true;
++}
++
++bool has_saves(const fs::path &root) {
++    std::error_code error;
++    fs::directory_iterator it(root / "ms0" / "PSP" / "SAVEDATA", error);
++    return !error && it != fs::directory_iterator();
++}
++
++// Copies a file or folder tree without overwriting anything. A missing source is fine.
++bool copy_missing(const fs::path &from, const fs::path &to) {
++    std::error_code error;
++    if (!fs::exists(from, error)) return true;
++    fs::create_directories(to.parent_path(), error);
++    if (error) return false;
++    if (fs::is_directory(from, error))
++        fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::skip_existing, error);
++    else
++        fs::copy_file(from, to, fs::copy_options::skip_existing, error);
++    return !error;
++}
++
++// What makes up a player's saves in the old location: the memory stick, the
++// save previews and portraits the launcher shows, the backups and the mods
++// list that goes with the save. Only these are copied.
++constexpr const char *kLegacySaveItems[] = {
++    "ms0", "save-preview/ULUS10391.txt", "save-preview/portraits", "SaveBackups", "save-backups",
++    "SaveEditorBackups", "mods-used.txt",
++};
++
++void copy_old_saves(const fs::path &old_root, const fs::path &saves) {
++    if (!has_saves(old_root)) return;
++    const fs::path marker = saves / ".copy-in-progress";
++    std::error_code error;
++    const bool resuming = fs::exists(marker, error);
++    if (has_saves(saves) && !resuming) return;
++    { std::ofstream(marker) << "Copying the saves from " << path_to_utf8(old_root) << "\n"; }
++    bool complete = true;
++    for (const char *item : kLegacySaveItems) complete = copy_missing(old_root / item, saves / item) && complete;
++    if (complete) {
++        fs::remove(marker, error);
++        log_saves("copied the saves from " + path_to_utf8(old_root) + " to " + path_to_utf8(saves) +
++                  " (the old files were left where they are)");
++    } else {
++        log_saves("could not copy all the saves from " + path_to_utf8(old_root) + " to " + path_to_utf8(saves) +
++                  "; it will be tried again at the next start");
++    }
++}
++
++// The save editor and other tools find the Saves folder through this file in
++// the user data directory. An empty path removes it.
++void write_saves_pointer(const fs::path &data, const fs::path &saves) {
++    const fs::path file = data / "saves-location.txt";
++    std::error_code error;
++    if (saves.empty()) {
++        fs::remove(file, error);
++        return;
++    }
++    const std::string text = path_to_utf8(saves) + "\n";
++    {
++        std::ifstream in(file, std::ios::binary);
++        const std::string current((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++        if (current == text) return;
++    }
++    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
++}
++
++SaveLocation resolve_save_location() {
++    SaveLocation location;
++    const fs::path data = user_data_directory();
++    location.root = data;
++    if (const char *forced = portablekit::env("DATA_DIR"); forced != nullptr && *forced != '\0') return location;
++    if (!portable_data_directory().empty()) return location;
++    const fs::path exe_dir = executable_directory();
++    if (exe_dir.empty()) return location;
++    const fs::path saves = exe_dir / "Saves";
++    if (!folder_is_writable(saves)) {
++        location.fell_back = true;
++        location.wanted = saves;
++        log_saves("cannot write to " + path_to_utf8(saves) + "; keeping the saves in " + path_to_utf8(data));
++        write_saves_pointer(data, {});
++        return location;
++    }
++    location.root = saves;
++    copy_old_saves(data, saves);
++    write_saves_pointer(data, saves);
++    log_saves("saves folder: " + path_to_utf8(saves));
++    return location;
++}
++
++} // namespace
++
++const SaveLocation &save_location() {
++    static const SaveLocation location = resolve_save_location();
++    return location;
++}
++
++fs::path save_data_directory() { return save_location().root; }
++
++bool copy_legacy_to_save_data(const fs::path &relative) {
++    const SaveLocation &location = save_location();
++    const fs::path old_root = user_data_directory();
++    if (location.root == old_root) return true;
++    const fs::path to = location.root / relative;
++    std::error_code error;
++    if (fs::exists(to, error) && !(fs::is_directory(to, error) && fs::is_empty(to, error))) return true;
++    return copy_missing(old_root / relative, to);
++}
++
++SettingsEntries read_settings_file(const std::filesystem::path &data_dir) {
++    SettingsEntries entries;
++    std::ifstream in(data_dir / kSettingsFile);
++    std::string line;
++    while (std::getline(in, line)) {
++        line = trim(line);
++        if (line.empty() || line[0] == '#') continue;
++        const auto equals = line.find('=');
++        if (equals == std::string::npos) continue;
++        const std::string key = trim(line.substr(0, equals));
++        if (!key.empty()) entries[key] = trim(line.substr(equals + 1u));
++    }
++    return entries;
++}
++
++void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries) {
++    std::filesystem::create_directories(data_dir);
++    const std::filesystem::path target = data_dir / kSettingsFile;
++    const std::filesystem::path partial = data_dir / (std::string(kSettingsFile) + ".part");
++    {
++        std::ofstream out(partial, std::ios::trunc);
++        out << "# Written by " << portablekit::game().app_name
++            << ": the installer and the in-game menu (Esc, or L3+R3 on a gamepad).\n"
++            << "# disc_image: the disc image to play from; a relative path is inside this directory.\n";
++        for (const auto &[key, value] : entries) out << key << "=" << value << "\n";
++        if (!out) throw psprecomp::Error("Cannot write " + path_to_utf8(partial));
++    }
++    std::filesystem::rename(partial, target);
++}
++
++UserSettings load_settings(const std::filesystem::path &data_dir) {
++    UserSettings settings;
++    const SettingsEntries entries = read_settings_file(data_dir);
++    if (const auto found = entries.find("disc_image"); found != entries.end() && !found->second.empty())
++        settings.disc_image = path_from_utf8(found->second);
++    return settings;
++}
++
++void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings) {
++    SettingsEntries entries = read_settings_file(data_dir);
++    entries["disc_image"] = path_to_utf8(settings.disc_image);
++    write_settings_file(data_dir, entries);
++}
++
++std::optional<Installation> find_installation(const std::filesystem::path &data_dir) {
++    std::error_code ec;
++    const std::filesystem::path executable = data_dir / kExecutableFile;
++    if (!std::filesystem::is_regular_file(executable, ec)) return std::nullopt;
++    const UserSettings settings = load_settings(data_dir);
++    Installation installation;
++    installation.executable = executable;
++    installation.disc_image = settings.disc_image.is_absolute() ? settings.disc_image : data_dir / settings.disc_image;
++    installation.image_copied = !settings.disc_image.is_absolute();
++    return installation;
++}
++
++} // namespace portablekit::install
+diff --git a/host/install/user_data.hpp b/host/install/user_data.hpp
+index 5d2eb39..41f1389 100644
+--- a/host/install/user_data.hpp
++++ b/host/install/user_data.hpp
+@@ -1,61 +1,94 @@
+-#pragma once
+-
+-#include <filesystem>
+-#include <map>
+-#include <optional>
+-#include <string>
+-
+-namespace portablekit::install {
+-
+-// The per-user data directory holds what the installer sets up:
+-//
+-//   EBOOT.ELF      the executable prepared from the player's disc image
+-//   disc.iso       the copied disc image (absent when the image is used in place)
+-//   settings.ini   where the disc image is, and the player's settings
+-//
+-// Save data is not here yet: ms0 stays where the host has always kept it.
+-inline constexpr const char *kExecutableFile = "EBOOT.ELF";
+-inline constexpr const char *kCopiedImageFile = "disc.iso";
+-// Android: asks the next start to run the setup, as --install does elsewhere.
+-inline constexpr const char *kSetupMarkerFile = "setup-requested";
+-inline constexpr const char *kSettingsFile = "settings.ini";
+-
+-// <prefix>_DATA_DIR when set, otherwise SDL_GetPrefPath() with the names the
+-// profile gives (data_organization, data_application)
+-// (or the same location computed by hand in a build without SDL). SDL creates
+-// the directory if it does not exist yet.
+-[[nodiscard]] std::filesystem::path user_data_directory();
+-
+-// Every key=value line of settings.ini. The installer owns disc_image; the
+-// player's settings (host/settings) keep their keys next to it, and writing
+-// one never drops the others.
+-using SettingsEntries = std::map<std::string, std::string>;
+-
+-[[nodiscard]] SettingsEntries read_settings_file(const std::filesystem::path &data_dir);
+-// Replaces settings.ini with `entries`, creating data_dir if needed.
+-void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries);
+-
+-struct UserSettings {
+-    // Disc image to read. Relative paths are relative to the data directory.
+-    std::filesystem::path disc_image = kCopiedImageFile;
+-};
+-
+-[[nodiscard]] UserSettings load_settings(const std::filesystem::path &data_dir);
+-void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings);
+-
+-struct Installation {
+-    std::filesystem::path executable;
+-    std::filesystem::path disc_image; // absolute
+-    bool image_copied{};              // disc image lives in the data directory
+-};
+-
+-// The installation in data_dir, if the installer has completed there. The disc
+-// image is not checked for existence: callers report a missing image.
+-[[nodiscard]] std::optional<Installation> find_installation(const std::filesystem::path &data_dir);
+-
+-// UTF-8 conversions for paths shown in dialogs, stored in settings or received
+-// from SDL.
+-[[nodiscard]] std::string path_to_utf8(const std::filesystem::path &path);
+-[[nodiscard]] std::filesystem::path path_from_utf8(const std::string &text);
+-
+-} // namespace portablekit::install
++#pragma once
++
++#include <filesystem>
++#include <map>
++#include <optional>
++#include <string>
++
++namespace portablekit::install {
++
++// The per-user data directory holds what the installer sets up:
++//
++//   EBOOT.ELF      the executable prepared from the player's disc image
++//   disc.iso       the copied disc image (absent when the image is used in place)
++//   settings.ini   where the disc image is, and the player's settings
++//
++// Save data (ms0 and what belongs to it) lives in save_data_directory(), below.
++inline constexpr const char *kExecutableFile = "EBOOT.ELF";
++inline constexpr const char *kCopiedImageFile = "disc.iso";
++// Android: asks the next start to run the setup, as --install does elsewhere.
++inline constexpr const char *kSetupMarkerFile = "setup-requested";
++inline constexpr const char *kSettingsFile = "settings.ini";
++
++// <prefix>_DATA_DIR when set, otherwise SDL_GetPrefPath() with the names the
++// profile gives (data_organization, data_application)
++// (or the same location computed by hand in a build without SDL). SDL creates
++// the directory if it does not exist yet.
++[[nodiscard]] std::filesystem::path user_data_directory();
++
++// Where saves live. By default <exe dir>\Saves (created on first use), so they
++// stay with the game instead of going to the per-user data directory on C:.
++// ms0 is <root>/ms0; the save previews, the backups and the transfer folders
++// the host keeps beside it sit in <root> too.
++//   - <prefix>_DATA_DIR set, or portable.txt next to the executable: the root
++//     is user_data_directory() as before (nothing changes for those setups).
++//   - The first time <exe dir>\Saves has no saves and the old location has,
++//     they are COPIED in (the old files are never moved or deleted).
++//   - If <exe dir> cannot be written to (Program Files, a read-only drive), the
++//     root falls back to user_data_directory() and fell_back is set, so the
++//     launcher can say so. The game never fails to save because of this.
++struct SaveLocation {
++    std::filesystem::path root;
++    bool fell_back{};              // <exe dir>\Saves was wanted but could not be used
++    std::filesystem::path wanted;  // that folder, when fell_back
++};
++// Resolved once per run (the first call may copy files and logs "[saves] ...").
++[[nodiscard]] const SaveLocation &save_location();
++// save_location().root. ms0 is memory_stick_directory(save_data_directory()).
++[[nodiscard]] std::filesystem::path save_data_directory();
++// For other save-related data (for example "wishlist"): copies
++// <user_data_directory()>/<relative> into <save_data_directory()>/<relative>
++// unless that target already has content. Never overwrites, moves or deletes.
++// Returns false only if the copy failed. A no-op when the root is the old location.
++bool copy_legacy_to_save_data(const std::filesystem::path &relative);
++
++// Every key=value line of settings.ini. The installer owns disc_image; the
++// player's settings (host/settings) keep their keys next to it, and writing
++// one never drops the others.
++using SettingsEntries = std::map<std::string, std::string>;
++
++[[nodiscard]] SettingsEntries read_settings_file(const std::filesystem::path &data_dir);
++// Replaces settings.ini with `entries`, creating data_dir if needed.
++void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries);
++
++struct UserSettings {
++    // Disc image to read. Relative paths are relative to the data directory.
++    std::filesystem::path disc_image = kCopiedImageFile;
++};
++
++[[nodiscard]] UserSettings load_settings(const std::filesystem::path &data_dir);
++void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings);
++
++struct Installation {
++    std::filesystem::path executable;
++    std::filesystem::path disc_image; // absolute
++    bool image_copied{};              // disc image lives in the data directory
++};
++
++// The installation in data_dir, if the installer has completed there. The disc
++// image is not checked for existence: callers report a missing image.
++[[nodiscard]] std::optional<Installation> find_installation(const std::filesystem::path &data_dir);
++
++// UTF-8 conversions for paths shown in dialogs, stored in settings or received
++// from SDL.
++// Defined here (inline) so the standalone save editor, which does not link
++// user_data.cpp, can use path_to_utf8 too.
++[[nodiscard]] inline std::string path_to_utf8(const std::filesystem::path &path) {
++    const std::u8string text = path.u8string();
++    return {text.begin(), text.end()};
++}
++[[nodiscard]] inline std::filesystem::path path_from_utf8(const std::string &text) {
++    return std::filesystem::path(std::u8string(text.begin(), text.end()));
++}
++
++} // namespace portablekit::install
 diff --git a/host/main.cpp b/host/main.cpp
 index ebeb54d..ec5edbf 100644
 --- a/host/main.cpp
@@ -3546,7 +4322,21 @@ index ebeb54d..ec5edbf 100644
      files.memory_stick = portablekit::memory_stick_directory(game_dir);
      if (!std::filesystem::exists(files.disc_image)) {
          std::cerr << "warning: " << files.disc_image.string() << " not found; disc0: is unavailable\n";
-@@ -191,20 +204,40 @@ std::filesystem::path installed_memory_stick(const std::filesystem::path &data_d
+@@ -173,9 +186,10 @@ std::filesystem::path checkout_game_directory() {
+ #endif
+ }
+ 
+-// ms0 of an installation lives in the per-user data directory with the rest
+-// of it. Saves a developer build made in the checkout before that stay in use
+-// until ms0 exists in the data directory.
++// ms0 of an installation lives in the save directory (install::save_data_directory():
++// <exe dir>\Saves, or the per-user data directory when that cannot be used, in
++// portable mode or with <prefix>_DATA_DIR). Saves a developer build made in the
++// checkout before that stay in use until ms0 exists there.
+ std::filesystem::path installed_memory_stick(const std::filesystem::path &data_dir,
+                                              const std::filesystem::path &checkout_game_dir) {
+     const std::filesystem::path memory_stick = portablekit::memory_stick_directory(data_dir);
+@@ -191,45 +205,83 @@ std::filesystem::path installed_memory_stick(const std::filesystem::path &data_d
      return memory_stick;
  }
  
@@ -3589,11 +4379,12 @@ index ebeb54d..ec5edbf 100644
              if (const auto installed = install::find_installation(data_dir)) {
                  std::error_code ec;
                  if (std::filesystem::is_regular_file(installed->disc_image, ec)) {
-@@ -212,24 +245,42 @@ std::optional<GameFiles> locate_game(const Options &options) {
+                     GameFiles files;
                      files.executable = installed->executable;
                      files.disc_image = installed->disc_image;
-                     files.memory_stick = installed_memory_stick(data_dir, checkout_game_dir);
+-                    files.memory_stick = installed_memory_stick(data_dir, checkout_game_dir);
 -                    return files;
++                    files.memory_stick = installed_memory_stick(install::save_data_directory(), checkout_game_dir);
 +                    found = files;
 +                    image_copied = installed->image_copied;
 +                } else {
@@ -3646,7 +4437,7 @@ index ebeb54d..ec5edbf 100644
          }
  
          auto ui = install::make_installer_ui();
-@@ -240,7 +291,19 @@ std::optional<GameFiles> locate_game(const Options &options) {
+@@ -240,7 +292,19 @@ std::optional<GameFiles> locate_game(const Options &options) {
                        << ") with:\n  " << portablekit::game().app_name << " --install /path/to/image.iso\n";
              return std::nullopt;
          }
@@ -3667,7 +4458,7 @@ index ebeb54d..ec5edbf 100644
          run_setup = false;
      }
  }
-@@ -352,8 +415,24 @@ int main(int argc, char **argv) {
+@@ -352,8 +416,24 @@ int main(int argc, char **argv) {
          }
  #endif
  
@@ -3694,7 +4485,7 @@ index ebeb54d..ec5edbf 100644
          const std::filesystem::path &executable = files->executable;
          portablekit::ProfilePaths paths;
          paths.disc_image = files->disc_image;
-@@ -427,7 +506,15 @@ int main(int argc, char **argv) {
+@@ -427,7 +507,15 @@ int main(int argc, char **argv) {
          // "Set up game data again" in the in-game menu.
          if (portablekit::install::setup_requested_on_exit()) return portablekit::install::restart_for_setup(argv[0]);
          // "Restart now" after importing a save.
@@ -5216,7 +6007,7 @@ new file mode 100644
 index 0000000..9174240
 --- /dev/null
 +++ b/host/ui/host_text.cpp
-@@ -0,0 +1,991 @@
+@@ -0,0 +1,992 @@
 +#include "ui/host_text.hpp"
 +
 +#include <chrono>
@@ -5727,6 +6518,7 @@ index 0000000..9174240
 +    {"launcher.saves_rows.back_up_saves", "Back up saves\xE2\x80\xA6"},
 +    {"launcher.saves_rows.copy_all_of_this_games", "Copy all of this game's saves, the install data included, to the backups folder or a folder you choose."},
 +    {"launcher.saves_rows.open_the_saves_folder", "Open the saves folder"},
++    {"launcher.save.fallback_note", "Saves could not be kept in {0} because that folder is not writable, so they are still in {1}. Move the game to a folder you can write to, such as Documents or the Desktop, to keep them next to it."},
 +    {"launcher.saves_rows.show_the_folder_the_game", "Show the folder the game saves to (PSP/SAVEDATA) in the file manager."},
 +    // FU Saves: Back up, Export and Import folder screens (host/ui/save_screen.cpp) and the shared
 +    // folder picker (host/ui/file_browser.cpp, also the disc image setup), listed in save-screens-keys-en.txt.
@@ -8856,7 +9648,19 @@ index 57c2b04..ddcc5ce 100644
  };
  
  State &state() {
-@@ -97,42 +128,59 @@ fs::path backups_directory() {
+@@ -88,8 +119,10 @@ fs::path savedata_root() { return sd::memory_stick() / "PSP" / "SAVEDATA"; }
+ 
+ std::string utf8(const fs::path &path) { return install::path_to_utf8(path); }
+ 
+-// The default place for backups, beside the rest of the port's data.
++// The default place for backups: beside the saves (the Saves folder), so the
++// import backup and the manual backups use the same root as ms0.
+ fs::path backups_directory() {
++    if (!sd::memory_stick().empty()) return sd::memory_stick().parent_path() / "save-backups";
+     try {
+         return install::user_data_directory() / "save-backups";
+     } catch (const std::exception &) {
+@@ -97,42 +130,59 @@ fs::path backups_directory() {
      }
  }
  
@@ -8937,7 +9741,7 @@ index 57c2b04..ddcc5ce 100644
  }
  
  void go(Stage stage) {
-@@ -169,7 +217,8 @@ void open_picker(Stage stage) {
+@@ -169,7 +219,8 @@ void open_picker(Stage stage) {
              return;
          }
          if (!picked->error.empty()) std::cout << "[saves] " << picked->error << "\n";
@@ -8947,7 +9751,7 @@ index 57c2b04..ddcc5ce 100644
          return;
      }
      const auto now = std::chrono::system_clock::now();
-@@ -229,20 +278,20 @@ void open_browser(Stage stage) {
+@@ -229,20 +280,20 @@ void open_browser(Stage stage) {
      State &s = state();
      FileBrowser::Options options;
      options.extensions = {};
@@ -8974,7 +9778,7 @@ index 57c2b04..ddcc5ce 100644
      }
      s.browser = std::make_unique<FileBrowser>(s.last_folder.empty() ? FileBrowser::home() : s.last_folder,
                                                std::move(options));
-@@ -250,6 +299,42 @@ void open_browser(Stage stage) {
+@@ -250,6 +301,42 @@ void open_browser(Stage stage) {
  #endif
  }
  
@@ -9017,7 +9821,7 @@ index 57c2b04..ddcc5ce 100644
  void focus_first() {
      State &s = state();
      if (s.focus) {
-@@ -289,8 +374,28 @@ void run_import() {
+@@ -289,8 +376,28 @@ void run_import() {
      const auto now = std::chrono::system_clock::now();
      s.backup_dir = sd::backup_directory(savedata_root(), now);
      s.imported.clear();
@@ -9046,7 +9850,7 @@ index 57c2b04..ddcc5ce 100644
          Imported item{found.check.name, sd::import_save(found.check, sd::memory_stick(), s.backup_dir)};
          std::cout << "[saves] import " << item.name << " from " << utf8(found.check.folder) << ": "
                    << (item.result.ok ? "done" : item.result.error)
-@@ -328,10 +433,11 @@ void start_backup(const fs::path &target) {
+@@ -328,10 +435,11 @@ void start_backup(const fs::path &target) {
  bool browse(bool back) {
      State &s = state();
      ImGui::Indent(px(16.0f));
@@ -9062,7 +9866,7 @@ index 57c2b04..ddcc5ce 100644
                colors::kTextDim);
      ImGui::Unindent(px(16.0f));
      const FileBrowser::Result result = s.browser->frame(back);
-@@ -349,7 +455,9 @@ bool browse(bool back) {
+@@ -349,7 +457,9 @@ bool browse(bool back) {
          close();
          return false;
      }
@@ -9073,7 +9877,7 @@ index 57c2b04..ddcc5ce 100644
          review(chosen);
      } else if (stage == Stage::ChooseBackup) {
          start_backup(chosen);
-@@ -374,22 +482,20 @@ void review_screen(bool back) {
+@@ -374,22 +484,20 @@ void review_screen(bool back) {
          ++importable;
          if (f.current.exists) ++replacing;
      }
@@ -9103,7 +9907,7 @@ index 57c2b04..ddcc5ce 100644
                    colors::kTextDim);
      ImGui::Unindent(px(16.0f));
  
-@@ -398,12 +504,12 @@ void review_screen(bool back) {
+@@ -398,12 +506,12 @@ void review_screen(bool back) {
          ImGui::PushID(static_cast<int>(i));
          section((sd::save_label(f.check.name) + " (" + f.check.name + ")").c_str());
          if (i == 0) focus_first();
@@ -9119,7 +9923,7 @@ index 57c2b04..ddcc5ce 100644
              ImGui::Unindent(px(16.0f));
          }
          ImGui::PopID();
-@@ -412,19 +518,23 @@ void review_screen(bool back) {
+@@ -412,19 +520,23 @@ void review_screen(bool back) {
      ImGui::Dummy({0.0f, px(12.0f)});
      if (s.found.empty()) focus_first();
      if (importable > 0) {
@@ -9152,7 +9956,7 @@ index 57c2b04..ddcc5ce 100644
  }
  
  void imported_screen(bool back) {
-@@ -434,7 +544,7 @@ void imported_screen(bool back) {
+@@ -434,7 +546,7 @@ void imported_screen(bool back) {
          return;
      }
      bool any = false, backups = false;
@@ -9161,7 +9965,7 @@ index 57c2b04..ddcc5ce 100644
      for (std::size_t i = 0; i < s.imported.size(); ++i) {
          const Imported &item = s.imported[i];
          any = any || item.result.ok;
-@@ -442,24 +552,24 @@ void imported_screen(bool back) {
+@@ -442,24 +554,24 @@ void imported_screen(bool back) {
          ImGui::PushID(static_cast<int>(i));
          if (i == 0) focus_first();
          info_row(sd::save_label(item.name).c_str(),
@@ -9195,7 +9999,7 @@ index 57c2b04..ddcc5ce 100644
  }
  
  void exported_screen(bool back) {
-@@ -468,31 +578,31 @@ void exported_screen(bool back) {
+@@ -468,31 +580,31 @@ void exported_screen(bool back) {
          close();
          return;
      }
@@ -9238,7 +10042,7 @@ index 57c2b04..ddcc5ce 100644
  }
  
  void backup_screen(bool back) {
-@@ -503,38 +613,38 @@ void backup_screen(bool back) {
+@@ -503,38 +615,38 @@ void backup_screen(bool back) {
      }
      settings::Settings &settings = settings::current();
      const std::vector<std::string> names = sd::saves_to_back_up(sd::memory_stick());
@@ -9290,7 +10094,7 @@ index 57c2b04..ddcc5ce 100644
  }
  
  void confirm_backup_screen(bool back) {
-@@ -543,14 +653,16 @@ void confirm_backup_screen(bool back) {
+@@ -543,14 +655,16 @@ void confirm_backup_screen(bool back) {
          go(Stage::Backup);
          return;
      }
@@ -9312,7 +10116,7 @@ index 57c2b04..ddcc5ce 100644
          finish_backup(true);
  }
  
-@@ -560,21 +672,197 @@ void backed_up_screen(bool back) {
+@@ -560,21 +674,197 @@ void backed_up_screen(bool back) {
          close();
          return;
      }
@@ -9516,13 +10320,25 @@ index 57c2b04..ddcc5ce 100644
  }
  
  } // namespace
-@@ -588,44 +876,111 @@ bool open_folder(const fs::path &folder) {
+@@ -588,44 +878,123 @@ bool open_folder(const fs::path &folder) {
      return false;
  }
  
 -void save_rows() {
++// Shown when <exe dir>\Saves could not be written to and the saves stay in the old place.
++void save_location_note() {
++    const install::SaveLocation &location = install::save_location();
++    if (!location.fell_back) return;
++    ImGui::Indent(px(16.0f));
++    paragraph(text::format("launcher.save.fallback_note", {utf8(location.wanted), utf8(location.root)}),
++              colors::kTextDim);
++    ImGui::Unindent(px(16.0f));
++    ImGui::Dummy({0.0f, px(8.0f)});
++}
++
 +void save_rows(bool before_boot, bool focus_first) {
      State &s = state();
++    save_location_note();
      const bool available = !sd::memory_stick().empty();
 -    if (s.focus_row) {
 -        focus_next_row();
@@ -9651,7 +10467,7 @@ index 57c2b04..ddcc5ce 100644
  #endif
  }
  
-@@ -644,10 +999,47 @@ bool save_screen(bool back) {
+@@ -644,10 +1013,47 @@ bool save_screen(bool back) {
      case Stage::Review: review_screen(back); break;
      case Stage::Imported: imported_screen(back); break;
      case Stage::Exported: exported_screen(back); break;
@@ -10944,6 +11760,52 @@ index 0000000..ee3493b
 +    SDL_RaiseWindow(window);
 +}
 +}
+diff --git a/tests/fast_loading_tests.cpp b/tests/fast_loading_tests.cpp
+index 81ba945..e1d2d55 100644
+--- a/tests/fast_loading_tests.cpp
++++ b/tests/fast_loading_tests.cpp
+@@ -98,6 +98,33 @@ void test_guards() {
+     }
+ }
+ 
++// What the Auto frame rate keeps out of its measure (Detector::loading):
++// silent reads are a load, music streamed from the disc during play is not.
++void test_loading_for_the_frame_rate() {
++    Detector detector;
++    check(!detector.loading(10 * kMs), "nothing read: not loading");
++    detector.disc_read(1000 * kMs);
++    check(detector.loading(1010 * kMs), "a silent read just now is a load");
++    check(!detector.loading(1001 * kMs + kReadWindowUs), "not once the reads stop");
++
++    // Field music: small reads every 100 ms with sound coming out the whole time.
++    Detector music;
++    bool ever = false;
++    for (std::uint64_t t = 2000 * kMs; t < 12000 * kMs; t += 100 * kMs) {
++        music.disc_read(t);
++        (void)music.audio(t + 5 * kMs, 3000);
++        ever = ever || music.loading(t + 50 * kMs);
++    }
++    check(!ever, "steady reads with music playing are never a load");
++
++    // A silent load held to real time by a button is still a load.
++    Detector held;
++    held.disc_read(1000 * kMs);
++    Guards buttons = open_guards();
++    buttons.buttons_held = true;
++    check(!held.update(1010 * kMs, buttons) && held.loading(1010 * kMs), "a held load is not fast but is a load");
++}
++
+ } // namespace
+ 
+ int main() {
+@@ -106,6 +133,7 @@ int main() {
+     test_sound_ends_it_at_once();
+     test_silence_before_is_needed();
+     test_guards();
++    test_loading_for_the_frame_rate();
+     if (failures != 0) {
+         std::cerr << failures << " failure(s)\n";
+         return 1;
 diff --git a/tests/input_tests.cpp b/tests/input_tests.cpp
 index 230fc67..0f00a70 100644
 --- a/tests/input_tests.cpp
@@ -10969,7 +11831,7 @@ index 230fc67..0f00a70 100644
      check(slots_of(b, Action::Cross)[0] == key(44) && slots_of(b, Action::Cross)[1] == key(9),
            "a new key fills the free slot");
 diff --git a/tests/interpolation_tests.cpp b/tests/interpolation_tests.cpp
-index 674f854..0bfdc86 100644
+index 674f854..1aa81b7 100644
 --- a/tests/interpolation_tests.cpp
 +++ b/tests/interpolation_tests.cpp
 @@ -182,11 +182,42 @@ void guards() {
@@ -11041,6 +11903,119 @@ index 674f854..0bfdc86 100644
  }
  
  void matching() {
+@@ -449,14 +496,14 @@ void governor() {
+     // Deck-like: 6 ms a blended present, the game at 80%: 120 costs 18.4 ms a
+     // frame, the game is short of 6.7 ms plus the margin.
+     check(!governor.update(second_with(0.8, 0.0, 6.0, 0.4, 120.0)), "one slow second is not enough");
+-    check(governor.update(second_with(0.8, 0.0, 6.0, 0.4, 120.0)) && governor.rate() == 60.0,
+-          "two slow seconds drop straight to the rate that fits (120 to 60)");
+-    check(!governor.update(second_with(0.8, 0.0, 0.0, 0.0, 60.0)),
++    check(governor.update(second_with(0.8, 0.0, 6.0, 0.4, 120.0)) && governor.rate() == 90.0,
++          "two slow seconds drop one rate (120 to 90)");
++    check(!governor.update(second_with(0.8, 0.0, 0.0, 0.0, 90.0)),
+           "a slow second without presents to save is not blamed on them");
+ 
+     for (int i = 0; i < RateGovernor::kSecondsAfterDown + 5; ++i)
+-        (void)governor.update(second_with(1.0, 20.0, 6.0, 0.4, 60.0));
+-    check(governor.rate() == 90.0, "with time to spare it tries the next rate up");
++        (void)governor.update(second_with(1.0, 20.0, 6.0, 0.4, 90.0));
++    check(governor.rate() == 90.0, "with time to spare it stays at 90 while 120 still waits");
+     for (int i = 0; i < 10; ++i) (void)governor.update(second_with(1.0, 20.0, 6.0, 0.4, 90.0));
+     check(governor.rate() == 90.0, "120 is not tried again right after it failed");
+     for (int i = 0; i < RateGovernor::kBlockSeconds; ++i) (void)governor.update(second_with(1.0, 20.0, 6.0, 0.4, 90.0));
+@@ -470,14 +517,14 @@ void governor() {
+     for (int i = 0; i < 5; ++i) dropped = dropped || loading.update(second_with(0.8, 5.0, 0.4, 0.4, 120.0));
+     check(!dropped && loading.rate() == 120.0, "a load that slows the game does not drop the rate");
+ 
+-    // Back up from 30 in one go once there is room.
++    // Back up after a one-step drop once the failed rate's wait is over.
+     RateGovernor recover;
+     recover.set_requested(120.0);
+     (void)recover.update(second_with(0.5, 0.0, 8.0, 0.4, 120.0));
+     (void)recover.update(second_with(0.5, 0.0, 8.0, 0.4, 120.0));
+-    check(recover.rate() == 30.0, "far behind with 8 ms presents: 30");
++    check(recover.rate() == 90.0, "far behind with 8 ms presents: one step (120 to 90)");
+     for (int i = 0; i < 15; ++i) (void)recover.update(second_with(1.0, 20.0, 5.0, 0.4, recover.rate()));
+-    check(recover.rate() == 90.0, "with room it climbs from 30 straight to 90 while 120 still waits");
++    check(recover.rate() == 90.0, "120 is not tried again while it still waits");
+     for (int i = 0; i < 30; ++i) (void)recover.update(second_with(1.0, 20.0, 5.0, 0.4, recover.rate()));
+     check(recover.rate() == 120.0, "and to 120 once its wait is over");
+ 
+@@ -509,7 +556,7 @@ void governor() {
+     for (int i = 0; i < 2; ++i) (void)fixed.update(second_with(0.5, 0.0, 8.0, 0.4, 120.0));
+     fixed.set_automatic(true);
+     for (int i = 0; i < 2; ++i) (void)fixed.update(second_with(0.5, 0.0, 8.0, 0.4, 120.0));
+-    check(fixed.rate() == 30.0, "turned on again, it steps down");
++    check(fixed.rate() == 90.0, "turned on again, it steps down one rate");
+ 
+     RateGovernor busy;
+     busy.set_requested(90.0);
+@@ -531,12 +578,64 @@ void governor() {
+     ladder.set_requested(144.0);
+     check(ladder.rate() == 144.0, "a 144 Hz display is a rate of its own");
+     for (int i = 0; i < 2; ++i) (void)ladder.update(second_with(0.5, 0.0, 4.0, 0.3, 144.0));
+-    check(ladder.rate() == 30.0, "far behind, it drops all the way to 30");
++    check(ladder.rate() == 120.0, "far behind, it drops one rate (144 to 120)");
+     RateGovernor slow45;
+     slow45.set_requested(45.0);
+     (void)slow45.update(second_with(0.9, 0.0, 5.0, 0.3, 45.0));
+     check(slow45.update(second_with(0.9, 0.0, 5.0, 0.3, 45.0)) && slow45.rate() == 30.0,
+           "45 steps down to 30");
++
++    // Entering the village on a 120 Hz screen: presents late around a load
++    // (60 -> 45 at 62% speed with 26.8 ms spare, in the 0.1.6 log) belong to
++    // the load, not the rate.
++    RateGovernor load_late;
++    load_late.set_requested(60.0);
++    Second during = second_with(0.62, 26.8, 2.0, 0.3, 60.0);
++    during.presents = 20u;
++    during.skipped = 40u;
++    during.loading = true;
++    bool moved = false;
++    for (int i = 0; i < 5; ++i) moved = load_late.update(during) || moved;
++    load_late.scene_changed();
++    Second after = second_with(0.85, 28.7, 2.0, 0.3, 60.0);
++    after.presents = 30u;
++    after.skipped = 30u;
++    for (int i = 0; i < RateGovernor::kSettleSeconds; ++i) moved = load_late.update(after) || moved;
++    check(!moved && load_late.rate() == 60.0, "late presents during a load and just after it keep the rate");
++
++    // Catching up after a stall: ahead of real time with no spare time (the
++    // 30/45/60 bouncing in Jungle area 1).
++    RateGovernor catch_up;
++    catch_up.set_requested(60.0);
++    bool caught = false;
++    for (int i = 0; i < 4; ++i) caught = catch_up.update(second_with(1.03, 0.0, 2.0, 0.3, 60.0)) || caught;
++    check(!caught && catch_up.rate() == 60.0, "catching up after a stall is not a lack of spare time");
++
++    // Dropped in one scene, the next one starts over: after a load the rate
++    // asked for is tried again once it settles, not after its block.
++    RateGovernor next_scene;
++    next_scene.set_requested(60.0);
++    (void)next_scene.update(second_with(0.8, 0.0, 6.0, 0.4, 60.0));
++    (void)next_scene.update(second_with(0.8, 0.0, 6.0, 0.4, 60.0));
++    check(next_scene.rate() == 45.0, "a slow hunt drops 60 to 45");
++    (void)next_scene.update(second_with(0.8, 0.0, 6.0, 0.4, 45.0));
++    (void)next_scene.update(second_with(0.8, 0.0, 6.0, 0.4, 45.0));
++    check(next_scene.rate() == 30.0, "and then 45 to 30");
++    next_scene.scene_changed();
++    for (int i = 0; i < RateGovernor::kSettleSeconds + RateGovernor::kSecondsBeforeUp; ++i)
++        (void)next_scene.update(second_with(1.0, 20.0, 2.0, 0.3, next_scene.rate()));
++    check(next_scene.rate() == 60.0, "after a load the rate asked for is tried again at once");
++
++    // A pause: the seconds after it are not counted.
++    RateGovernor paused;
++    paused.set_requested(60.0);
++    paused.settle();
++    Second resumed = second_with(1.0, 15.0, 2.0, 0.3, 60.0);
++    resumed.presents = 30u;
++    resumed.skipped = 30u;
++    bool moved_paused = false;
++    for (int i = 0; i < RateGovernor::kSettleSeconds; ++i) moved_paused = paused.update(resumed) || moved_paused;
++    check(!moved_paused && paused.rate() == 60.0, "presents skipped just after a pause keep the rate");
+ }
+ 
+ } // namespace
 diff --git a/tests/savedata_tests.cpp b/tests/savedata_tests.cpp
 index 509d4ae..4d7858e 100644
 --- a/tests/savedata_tests.cpp

@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <set>
 #include <system_error>
 
@@ -29,6 +30,17 @@ const std::set<std::string> kBuildHooks = {"texture_pack", "text_hook", "font"};
 bool native_type(const std::string &type) { return type == "overlay" || type == "camera" || type == "qol"; }
 
 std::string utf8(const fs::path &p) { return install::path_to_utf8(p); }
+
+// True when p is root itself or inside it (whole path components, not text prefix).
+bool same_or_inside(const fs::path &root, const fs::path &p) {
+    const auto r = root.lexically_normal(), q = p.lexically_normal();
+    auto ri = r.begin(), qi = q.begin();
+    for (; ri != r.end(); ++ri, ++qi) {
+        if (ri->empty() && std::next(ri) == r.end()) return true;  // trailing separator
+        if (qi == q.end() || *ri != *qi) return false;
+    }
+    return true;
+}
 
 std::string lower(std::string s) {
     for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -487,18 +499,28 @@ bool install(const ModPreview &preview, InstallProgress &progress, std::string &
     // A texture mod in use is read from its folder; let go of it first.
     settings::Settings &settings = settings::current();
     const bool was_active = !settings.texture_pack_folder.empty() &&
-                            install::path_from_utf8(settings.texture_pack_folder).string().rfind(target.string(), 0) == 0;
-    fs::remove_all(target, ec);
-    if (ec) {
-        error = "Could not replace the installed copy: " + ec.message();
-        fs::remove_all(staging, ec);
-        return false;
+                            same_or_inside(target, install::path_from_utf8(settings.texture_pack_folder));
+    // Swap via a side copy so a failed rename never leaves the user with no mod.
+    const fs::path old_copy = root_dir / install::path_from_utf8(".old-" + preview.info.id);
+    fs::remove_all(old_copy, ec);  // leftover from an earlier crash
+    const bool had_old = fs::exists(target, ec);
+    if (had_old) {
+        fs::rename(target, old_copy, ec);
+        if (ec) {
+            error = "Could not replace the installed copy (is it in use?): " + ec.message();
+            fs::remove_all(staging, ec);
+            return false;  // old mod untouched
+        }
     }
     fs::rename(staging, target, ec);
     if (ec) {
         error = "Could not put the mod in place: " + ec.message();
+        std::error_code rc;
+        if (had_old) fs::rename(old_copy, target, rc);  // restore the previous version
+        fs::remove_all(staging, rc);
         return false;
     }
+    if (had_old) fs::remove_all(old_copy, ec);  // best effort; the next install cleans it
     std::cout << "[mods] installed " << preview.info.id << " " << preview.info.version << " into " << utf8(target)
               << "\n";
     if (was_active) {

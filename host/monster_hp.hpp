@@ -13,6 +13,9 @@ struct Monster {
     unsigned species{}, area{};
     // Poison, paralysis, sleep, stun. Guest addresses never reach the UI.
     std::array<Buildup,4> status{};
+    // Active effect bits from the monster's status-state byte (+0x522):
+    // sleep, poison, paralysis and KO are bits 1 through 4.
+    std::uint8_t active_status{};
 };
 struct Snapshot { std::array<Monster, 8> monsters{}; std::size_t count{}; bool quest{}; };
 struct BreakEvent {unsigned species{},count{};};

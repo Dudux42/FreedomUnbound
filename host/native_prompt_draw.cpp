@@ -1,4 +1,5 @@
 #include "native_prompt_draw.hpp"
+#include "env_once.hpp"
 #include "native_prompt_model.hpp"
 #include <cmath>
 #include <array>
@@ -115,7 +116,7 @@ bool replace_native_draw(const gpu::DrawCall &call,unsigned sheet,const std::fun
         if(w<4 || h<4 || w>64 || h>64){kept.vertices.push_back(a);kept.vertices.push_back(b);continue;}
         if(!kept.vertices.empty()){out.push_back(std::move(kept));kept=call;kept.vertices.clear();}
         const auto label=lookup(*action);out.push_back(cap(call,a,b,label,family));changed=true;
-        if(std::getenv("MHFU_NATIVE_PROMPTS_TRACE")) {
+        if(::portablekit::fu::env_once<"MHFU_NATIVE_PROMPTS_TRACE">()) {
             static std::set<std::string> seen;const auto key=std::to_string(sheet)+":"+std::to_string(static_cast<int>(*action))+":"+label;
             if(seen.size()>256)seen.clear();if(seen.insert(key).second){std::printf("[native-prompts] action=%u label=%s uv=%.1f,%.1f..%.1f,%.1f xy=%.1f,%.1f..%.1f,%.1f\n",unsigned(*action),label.c_str(),a.texcoord[0],a.texcoord[1],b.texcoord[0],b.texcoord[1],a.position[0],a.position[1],b.position[0],b.position[1]);std::fflush(stdout);}
         }

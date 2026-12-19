@@ -4,6 +4,7 @@
 #include "mod_manager.hpp"
 #include "mod_overlay.hpp"
 #include "mod_catalog.hpp"
+#include "launcher_ini.hpp"
 #include "updater.hpp"
 #include "profile.hpp"
 #include "ui/layer.hpp"
@@ -95,44 +96,12 @@ std::string size_text(std::uint64_t bytes) {
 // Launcher setting texture_dump, kept in <data>\launcher.ini. The renderer
 // reads MHFU_TEXTURE_DUMP once when it starts, and it starts before the
 // launcher draws, so the switch takes effect the next time the app starts.
-constexpr const char *kTextureDumpKey = "texture_dump";
-std::filesystem::path launcher_ini() { return install::user_data_directory() / "launcher.ini"; }
 } // namespace
 
-bool texture_dump_setting() {
-    std::ifstream file(launcher_ini());
-    std::string line;
-    bool on = false;
-    while (std::getline(file, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line == std::string(kTextureDumpKey) + "=1") on = true;
-        else if (line == std::string(kTextureDumpKey) + "=0") on = false;
-    }
-    return on;
-}
-
-bool set_texture_dump_setting(bool on) {
-    // Keep any other lines the file holds.
-    std::vector<std::string> lines;
-    {
-        std::ifstream in(launcher_ini());
-        std::string line;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.rfind(std::string(kTextureDumpKey) + "=", 0) != 0) lines.push_back(line);
-        }
-    }
-    lines.push_back(std::string(kTextureDumpKey) + (on ? "=1" : "=0"));
-    std::ofstream out(launcher_ini(), std::ios::trunc);
-    for (const auto &line : lines) out << line << '\n';
-    out.flush();
-    return static_cast<bool>(out);
-}
+bool texture_dump_setting() { const auto v = launcher_ini::get("texture_dump"); return v && *v == "1"; }
+bool set_texture_dump_setting(bool on) { return launcher_ini::set("texture_dump", on ? "1" : "0"); }
 
 std::filesystem::path texture_dump_folder() { return install::user_data_directory() / "TextureDump"; }
-
-namespace {
-} // namespace
 
 bool show_mods_page() {
     using namespace ui;
@@ -238,7 +207,11 @@ bool show_mods_page() {
                 go(Stage::Catalog);
             } else {
                 preview = mods::inspect(result.file);
-                if (!preview->info.has_manifest || preview->info.id != selected->id || preview->info.version != selected->version)
+                const auto same_id = [](std::string a, std::string b) {
+                    const auto low = [](std::string &s) { for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a'); };
+                    low(a); low(b); return a == b;
+                };
+                if (!preview->info.has_manifest || !same_id(preview->info.id, selected->id) || preview->info.version != selected->version)
                     preview->problem = ui::host_text::get("launcher.catalog.identity_mismatch");
                 catalog_review = true;
                 review();
@@ -261,7 +234,6 @@ bool show_mods_page() {
                 section(ui::host_text::cstr("launcher.mods.installed_mods"));
                 paragraph(ui::host_text::cstr("launcher.mods.no_mods_installed_yet"), colors::kTextDim);
             }
-            bool first_row = false;
             std::string group;
             bool changed = false;
             for (std::size_t i = 0; i < list.size() && !changed; ++i) {
@@ -270,7 +242,6 @@ bool show_mods_page() {
                     group = mod.info.type;
                     section(ui::host_text::format("launcher.mods.group", {mods::type_label(group)}).c_str());
                 }
-                if (first_row) { focus_next_row(); first_row = false; }
                 std::string label = mod.info.name;
                 if (!mod.info.version.empty()) label += "  v" + mod.info.version;
                 if (!mod.info.language.empty()) label += "  [" + mod.info.language + "]";
@@ -296,12 +267,12 @@ bool show_mods_page() {
                 list = mods::installed();
             }
             if (!notice.empty()) paragraph(notice, colors::kTextDim);
-            if (!error.empty()) paragraph(error, colors::kTextDim);            section(ui::host_text::cstr("launcher.mods.texture_dump"));
+            if (!error.empty()) paragraph(error, colors::kTextDim);
+            section(ui::host_text::cstr("launcher.mods.texture_dump"));
             {
                 RowOptions dump;
                 dump.note = texture_dump ? ui::host_text::cstr("launcher.mods.on") : ui::host_text::cstr("launcher.mods.off");
                 dump.description = ui::host_text::cstr("launcher.mods.saves_the_games_original_textures");
-                if (first_row) { focus_next_row(); first_row = false; }
                 if (toggle_row((std::string(ui::host_text::cstr("launcher.mods.dump_textures")) + "##texture_dump").c_str(), texture_dump, dump)) {
                     dump_error.clear();
                     if (set_texture_dump_setting(!texture_dump)) texture_dump = !texture_dump;
@@ -312,7 +283,6 @@ bool show_mods_page() {
                 if (!dump_error.empty()) paragraph(dump_error, colors::kDanger);
             }
 
-            if (first_row) focus_next_row();
             if (button_row(ui::host_text::cstr("launcher.mods.back"))) done = true;
             break;
         }

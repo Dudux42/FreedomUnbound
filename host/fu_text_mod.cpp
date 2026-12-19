@@ -30,7 +30,6 @@ struct State {
     std::map<char32_t, std::uint32_t> glyphs;
     // translated string -> English, for original_text
     std::unordered_map<std::string, std::string> english_for;
-    std::map<std::uint32_t, StringTable> originals;  // entry id -> English table
     std::set<std::uint32_t> refused;                 // entries kept English
     std::set<std::uint32_t> unmapped_logged;
     bool loaded = false;
@@ -110,23 +109,27 @@ void load_enabled_text_mods() {
     for (const auto &mod : mods::enabled_text_mods()) {
         std::error_code ec;
         if (!mod.text.empty() && std::filesystem::is_directory(mod.text, ec)) {
-            for (const auto &item : std::filesystem::directory_iterator(mod.text, ec)) {
+            for (std::filesystem::directory_iterator it(mod.text, ec), end; !ec && it != end; it.increment(ec)) {
+                const auto &item = *it;
                 std::uint32_t id{};
-                if (!item.is_regular_file()) continue;
+                std::error_code fe;
+                if (!item.is_regular_file(fe) || fe) continue;
                 if (!entry_of(item.path(), id)) {
                     const auto name = item.path().filename().string();
                     if (name != "host.txt")
                         std::printf("[fu-text] %s: warning: text\\%s ignored; entry files are named NNNN.txt (e.g. 0019.txt)\n",
                                     mod.id.c_str(), name.c_str());
                     continue;
-                }                if (s.entries.count(id)) continue;
+                }
+                if (s.entries.count(id)) continue;
                 auto parsed = parse_text(read_file(item.path()));
                 for (const auto &e : parsed.errors)
                     std::printf("[fu-text] %s %s: %s\n", mod.id.c_str(), item.path().filename().string().c_str(), e.c_str());
                 std::printf("[fu-text] %s: entry %u, %zu lines\n", mod.id.c_str(), id, parsed.lines.size());
                 if (parsed.lines.empty())
                     std::printf("[fu-text] %s: warning: text\\%s has no usable <section>.<string>=<text> lines; entry %u stays English\n",
-                                mod.id.c_str(), item.path().filename().string().c_str(), id);                if (!parsed.lines.empty()) s.entries.emplace(id, std::move(parsed.lines));
+                                mod.id.c_str(), item.path().filename().string().c_str(), id);
+                if (!parsed.lines.empty()) s.entries.emplace(id, std::move(parsed.lines));
             }
         }
         const auto map = mod.font / "map.txt";
@@ -175,7 +178,6 @@ void entry_loaded(psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView 
         if (s.refused.insert(id).second) std::printf("[fu-text] entry %u: not a string table (%s); kept English\n", id, error.c_str());
         return;
     }
-    s.originals.insert_or_assign(id, *table);  // English, kept for original_text
     const auto english = *table;
     std::vector<Key> unknown;
     const auto applied = apply(*table, found->second, &unknown);

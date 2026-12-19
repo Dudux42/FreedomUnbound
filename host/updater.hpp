@@ -1,7 +1,8 @@
 // Launcher update button: checks the Freedom Unbound GitHub releases (prereleases
 // included) and, when a newer one exists, downloads its ZIP, verifies the
 // published .sha256, and replaces only the program files. User data (settings,
-// mods, saves) lives under %APPDATA% and is never touched. Nothing downloads
+// mods) lives under %APPDATA% and the saves in the Saves folder next to the
+// program; none of it is touched. Nothing downloads
 // until the player presses the button.
 #pragma once
 #include <string>

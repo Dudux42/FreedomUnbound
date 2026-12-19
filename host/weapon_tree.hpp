@@ -15,7 +15,7 @@ struct Weapon {
     std::array<unsigned,7> sharpness{};
     std::array<Material,4> materials{};
     unsigned material_count{},recipe{},operation{};
-    bool owned{};
+    bool owned{},upgrade_ready{};
     std::vector<unsigned> next;
 };
 struct Node {Weapon weapon;unsigned column{},row{};};

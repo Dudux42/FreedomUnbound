@@ -117,6 +117,12 @@ void capture(const psprecomp::AllegrexContext &c,const psprecomp::AotFastView &m
         }
     }
     result.timestamp=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    // Native item icons: question mark, iron pickaxe, bugnet and monster pelt.
+    // Read rectangles on the guest thread; drawing receives values only.
+    struct SpriteReader { const psprecomp::AotFastView &m;
+        auto load16(unsigned address) const {return m.aot_load16(address);} } reader{m};
+    constexpr unsigned sprites[]{107,90,87,88}; // Question mark, iron pickaxe, bugnet, monster pelt.
+    for(unsigned i=0;i<4;++i)result.native_icons[i]=equipment::read_sprite_style(reader,sprites[i]);
     current=std::move(result);
     if(report){std::printf("[gathering-map] visible=%zu\n",current.markers.size());std::fflush(stdout);}
 }

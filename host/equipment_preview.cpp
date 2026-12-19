@@ -18,7 +18,7 @@
 #endif
 namespace portablekit::fu::equipment {
 namespace {
-auto folder() { return install::user_data_directory()/"save-preview"; }
+const std::filesystem::path &folder() { static const auto f=install::user_data_directory()/"save-preview"; return f; }
 }
 void catalogue_seen(std::span<const std::uint8_t> bytes,const psprecomp::AotFastView &memory) {
     static bool saved=false;
@@ -142,10 +142,15 @@ void draw_icon(const EquippedItem &item,float x,float y,float size,ImDrawList *d
     const auto found=styles.find({item.type,item.id});
     if(found==styles.end()) return;
     const auto &style=found->second;
+    draw_sprite(style,x,y,size,draw);
+}
+bool draw_sprite(const IconStyle &style,float x,float y,float size,ImDrawList *draw) {
+    const unsigned dimension=style.page?128:256;
+    if(style.page>1 || !style.width || !style.height || size<=0 ||
+       style.x>=dimension || style.y>=dimension || style.width>dimension-style.x || style.height>dimension-style.y) return false;
     static std::array<ImTextureData *,2> textures{};
     static std::array<double,2> retry{};
     auto *&texture=textures[style.page];
-    const unsigned dimension=style.page?128:256;
     if(!texture && ImGui::GetTime()>=retry[style.page]) {
         retry[style.page]=ImGui::GetTime()+1;
         std::ifstream in(folder()/(style.page?"equipment-icons-extra.rgba":"equipment-icons.rgba"),std::ios::binary|std::ios::ate);
@@ -157,15 +162,28 @@ void draw_icon(const EquippedItem &item,float x,float y,float size,ImDrawList *d
             }
         }
     }
-    if(!texture || texture->GetTexID()==ImTextureID_Invalid) return;
+    if(!texture || texture->GetTexID()==ImTextureID_Invalid) return false;
     const float scale=size/std::max(style.width,style.height);
     (draw?draw:ImGui::GetBackgroundDrawList())->AddImage(texture->GetTexRef(),{x,y},{x+style.width*scale,y+style.height*scale},
         {style.x/float(dimension),style.y/float(dimension)},
         {(style.x+style.width)/float(dimension),(style.y+style.height)/float(dimension)},style.tint);
+    return true;
+}
+bool draw_sprite_from_atlas(const IconStyle &style,ImTextureData *texture,float x,float y,float size,ImDrawList *draw) {
+    const unsigned dimension=style.page?128:256;
+    if(!texture || texture->GetTexID()==ImTextureID_Invalid || style.page>1 || !style.width || !style.height || size<=0 ||
+       style.x>=dimension || style.y>=dimension || style.width>dimension-style.x || style.height>dimension-style.y) return false;
+    const float scale=size/std::max(style.width,style.height);
+    (draw?draw:ImGui::GetBackgroundDrawList())->AddImage(texture->GetTexRef(),{x,y},{x+style.width*scale,y+style.height*scale},
+        {style.x/float(dimension),style.y/float(dimension)},
+        {(style.x+style.width)/float(dimension),(style.y+style.height)/float(dimension)},style.tint);
+    return true;
 }
 #else
 void observe(const gpu::DrawCall &,const psprecomp::GuestMemory &) {}
 bool needs_icons() {return false;}
 void draw_icon(const EquippedItem &,float,float,float,ImDrawList *) {}
+bool draw_sprite(const IconStyle &,float,float,float,ImDrawList *) {return false;}
+bool draw_sprite_from_atlas(const IconStyle &,ImTextureData *,float,float,float,ImDrawList *) {return false;}
 #endif
 }

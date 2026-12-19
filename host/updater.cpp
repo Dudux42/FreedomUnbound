@@ -2,6 +2,7 @@
 #include "cheats.hpp"
 #include "launcher_ini.hpp"
 #include "release_notes.hpp"
+#include "install/user_data.hpp"
 
 #include "ui/layer.hpp"
 #include "ui/widgets.hpp"
@@ -19,6 +20,7 @@
 #include <shellapi.h>
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
@@ -94,6 +96,23 @@ std::wstring widen(const std::string &s) {
     std::wstring w(n, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
     return w;
+}
+
+// Same rule as mods' safe_entry(): no root, drive, or ".." part.
+bool safe_update_entry(const std::string &n) {
+    if (n.empty() || n.front() == '/' || n.front() == '\\' || n.find(':') != std::string::npos) return false;
+    size_t start = 0;
+    for (;;) {
+        const size_t end = n.find_first_of("/\\", start);
+        if (n.substr(start, end == std::string::npos ? std::string::npos : end - start) == "..") return false;
+        if (end == std::string::npos) return true;
+        start = end + 1;
+    }
+}
+bool inside(const fs::path &root, const fs::path &p) {
+    const auto r = root.lexically_normal(), q = p.lexically_normal();
+    const auto m = std::mismatch(r.begin(), r.end(), q.begin(), q.end());
+    return m.first == r.end();
 }
 
 // HTTPS GET following redirects (release assets redirect to another host).
@@ -316,21 +335,24 @@ void download_and_stage() {
         if (!mz_zip_reader_file_stat(&archive, i, &st)) { ok = false; break; }
         std::string n = st.m_filename;
         if (!prefix.empty()) n = n.substr(prefix.size());
-        if (n.empty() || n.find("..") != std::string::npos || n[0] == '/' || n.find(':') != std::string::npos) continue;
+        if (!safe_update_entry(n)) { ok = false; break; }  // refuse the whole update, don't skip silently
         const fs::path out = staging / fs::path(widen(n));
+        if (!inside(staging, out)) { ok = false; break; }
         if (mz_zip_reader_is_file_a_directory(&archive, i)) { fs::create_directories(out, ec); continue; }
         fs::create_directories(out.parent_path(), ec);
-        ok = mz_zip_reader_extract_to_file(&archive, i, out.string().c_str(), 0);
+        std::FILE *f = _wfopen(out.c_str(), L"wb");
+        ok = f && mz_zip_reader_extract_to_cfile(&archive, i, f, 0);
+        if (f && std::fclose(f) != 0) ok = false;
     }
     mz_zip_reader_end(&archive);
     if (!ok || !fs::exists(staging / L"FreedomUnbound.exe")) return fail(ui::host_text::cstr("launcher.update.update_zip_has_no_launcher"));
 
     // Helper: wait for the game and launcher to close, copy program files
     // over the install folder (never %APPDATA%), then start the new launcher.
-    const fs::path install = exe_dir();
+    const fs::path install_dir = exe_dir();
     const fs::path script = work / L"apply-update.cmd";
     std::ofstream cmd(script, std::ios::binary | std::ios::trunc);
-    cmd << "@echo off\r\n"
+    cmd << "@echo off\r\nchcp 65001 >nul\r\n"
            "set n=0\r\n"
            ":wait\r\n"
            "tasklist /FI \"IMAGENAME eq FreedomUniteNative.exe\" | find /I \"FreedomUniteNative.exe\" >nul && goto again\r\n"
@@ -342,8 +364,8 @@ void download_and_stage() {
            "timeout /t 1 /nobreak >nul\r\n"
            "goto wait\r\n"
            ":copy\r\n"
-           "robocopy \"" << staging.string() << "\" \"" << install.string() << "\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >\"" << (work / L"apply-update.log").string() << "\"\r\n"
-           "start \"\" \"" << (install / L"FreedomUnbound.exe").string() << "\"\r\n";
+           "robocopy \"" << install::path_to_utf8(staging) << "\" \"" << install::path_to_utf8(install_dir) << "\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >\"" << install::path_to_utf8(work / L"apply-update.log") << "\"\r\n"
+           "start \"\" \"" << install::path_to_utf8(install_dir / L"FreedomUnbound.exe") << "\"\r\n";
     cmd.close();
     if (!cmd) return fail(ui::host_text::cstr("launcher.update.could_not_write_the_update"));
 

@@ -21,11 +21,13 @@ inline std::filesystem::path choose(const std::filesystem::path &dir,unsigned sl
     if(fs::is_regular_file(exact,ec)) return exact;
     fs::path best; fs::file_time_type best_time{}; bool best_mesh=false;
     for(fs::directory_iterator it(dir,ec),end;!ec && it!=end;it.increment(ec)) {
-        const auto &p=it->path(); const auto name=p.filename().string(); const auto ext=p.extension().string();
-        const bool mesh=ext==".fum";
-        if((!mesh && ext!=".png") || (mesh && !models)) continue;
-        if(name.size()!=stem.size()+64+ext.size() || name.compare(0,stem.size(),stem)) continue;
-        if(!valid_key(name.substr(stem.size(),64))) continue;
+        const auto &p=it->path(); const std::wstring name=p.filename().wstring(), ext=p.extension().wstring();
+        const std::wstring wstem(stem.begin(),stem.end());
+        const bool mesh=ext==L".fum";
+        if((!mesh && ext!=L".png") || (mesh && !models)) continue;
+        if(name.size()!=wstem.size()+64+ext.size() || name.compare(0,wstem.size(),wstem)) continue;
+        std::string k; for(wchar_t c:name.substr(wstem.size(),64)) { if(c>127) { k.clear(); break; } k+=char(c); }
+        if(!valid_key(k)) continue;
         std::error_code fe; if(!it->is_regular_file(fe) || fe) continue;
         const auto t=fs::last_write_time(p,fe); if(fe) continue;
         if(best.empty() || t>best_time || (t==best_time && mesh && !best_mesh)) { best=p; best_time=t; best_mesh=mesh; }

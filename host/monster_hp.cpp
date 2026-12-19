@@ -107,6 +107,7 @@ void refresh(const psprecomp::AllegrexContext &, const psprecomp::AotFastView &m
         if (std::any_of(entries.begin(), entries.end(), [actor](const Monster &m) { return m.identity == actor; })) continue;
         entries[slot] = {actor, hp < 0 ? 0u : static_cast<unsigned>(hp), maximum,
                          now, species, mem.aot_load16(actor + 0x29Au)};
+        entries[slot].active_status = static_cast<std::uint8_t>(mem.aot_load8(actor + 0x522u) & 0x1Eu);
         // USA game_task 09ACC224..09ACC418 compares these signed halfword
         // buildup/threshold pairs. Read live thresholds, not species defaults.
         constexpr unsigned fields[4][2]{{0x388,0x450},{0x458,0x456},{0x446,0x444},{0x440,0x566}};

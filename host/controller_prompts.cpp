@@ -1,4 +1,5 @@
 #include "controller_prompts.hpp"
+#include "env_once.hpp"
 #include "native_prompts.hpp"
 #include "equipment_wishlist.hpp"
 #include "modern_camera.hpp"
@@ -59,7 +60,7 @@ void render() {
 std::string current_label(Action action) {
     const auto index=static_cast<std::size_t>(action==Action::ExtraLeft ? input::Action::ExtraLeft : input::Action::ExtraRight);
     auto result=label(family(),action,input::format(settings::current().bindings[index]));
-    if(const auto *trace=std::getenv("MHFU_CONTROLLER_PROMPTS_TRACE");trace && trace[0]=='1') {
+    if(const auto *trace=::portablekit::fu::env_once<"MHFU_CONTROLLER_PROMPTS_TRACE">();trace && trace[0]=='1') {
         static std::string previous[2];const unsigned slot=action==Action::ExtraRight;
         if(previous[slot]!=result){previous[slot]=result;std::printf("[controller-prompts] %s=%s\n",slot ? "right" : "left",result.c_str());std::fflush(stdout);}
     }

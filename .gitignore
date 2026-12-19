@@ -34,6 +34,8 @@ ms0/
 
 # Saves
 *.sav
+# The Saves folder next to the exe (the game's saves, created at run time)
+/Saves/
 
 # Build directories and compiler caches
 /out/

@@ -1,10 +1,13 @@
 #pragma once
 #include <cstdint>
 #include <array>
+#include <optional>
+#include "equipment_style.hpp"
 namespace psprecomp { struct AllegrexContext; class AotFastView; }
 namespace portablekit::fu::gathering_nodes {
 enum class Kind { None, Gather, Bugs, Mine, Carve };
-struct Status { Kind kind{}; bool tool{}; std::uint64_t timestamp{}; std::array<float, 3> head{}; };
+struct Status { Kind kind{}; bool tool{}; std::uint64_t timestamp{}; std::array<float, 3> head{};
+    std::optional<equipment::IconStyle> native_icon; };
 void set_enabled(bool);
 void clear();
 Status snapshot();

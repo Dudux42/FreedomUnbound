@@ -37,6 +37,9 @@ int main() {
     auto status=read().monsters[0].status;
     check(status[0].valid && status[0].current==70 && status[0].threshold==150);
     check(status[1].current==40 && status[2].current==20 && status[3].threshold==200);
+    mem.store8(0x09100000+0x522,0x1E);
+    check(read().monsters[0].active_status==0x1E);
+    mem.store8(0x09100000+0x522,0);
     mem.store16(0x09100000+0x450,250);check(read().monsters[0].status[0].threshold==250);
     mem.store16(0x09100000+0x458,0xFFFF);mem.store16(0x09100000+0x444,0);
     status=read().monsters[0].status;check(status[1].current==0 && !status[2].valid);

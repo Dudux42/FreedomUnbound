@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FreedomUnite VERSION 0.1.0 LANGUAGES CXX)
+project(FreedomUnite VERSION 0.1.7 LANGUAGES CXX)
 
 enable_testing()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -92,6 +92,16 @@ if(WIN32)
     target_sources(FreedomUniteNative PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app_icon.rc")
 endif()
 
+# Bundled launcher/host translations: <exe dir>/lang/<language>/host.txt
+# (host/fu_host_text.cpp). Package already copies this; a local Build did not.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/lang")
+    add_custom_command(TARGET FreedomUniteNative POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/lang"
+            "$<TARGET_FILE_DIR:FreedomUniteNative>/lang"
+        COMMENT "Copying bundled host translations next to the executable")
+endif()
+
 if(MHFU_ACTION_TIMING_DIAGNOSTICS)
     if(MHFU_NO_CORPUS)
         message(FATAL_ERROR "Action timing diagnostics need the generated USA corpus.")
@@ -178,7 +188,7 @@ target_link_libraries(FreedomUniteNative PRIVATE mhfu_miniz)
 if(WIN32)
     target_link_libraries(FreedomUniteNative PRIVATE winhttp bcrypt)
 endif()
-set(MHFU_VERSION "0.1.5-alpha" CACHE STRING "Version shown in the launcher and used by the updater")
+set(MHFU_VERSION "0.1.7-alpha" CACHE STRING "Version shown in the launcher and used by the updater")
 option(MHFU_TEST_DATA "Use the FreedomUnite-Test user data folder" OFF)
 target_compile_definitions(FreedomUniteNative PRIVATE MHFU_VERSION="${MHFU_VERSION}" MHFU_TEST_DATA=$<BOOL:${MHFU_TEST_DATA}>)
 

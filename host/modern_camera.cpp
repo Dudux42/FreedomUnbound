@@ -1,4 +1,5 @@
 #include "modern_camera.hpp"
+#include "env_once.hpp"
 #include "modern_camera_math.hpp"
 #include "monster_catalog.hpp"
 #include "camera/camera_input.hpp"
@@ -51,6 +52,8 @@ struct Orbit {
     math::Geometry previous_geometry{}, transition_from{};
     math::Framing framing{math::Framing::Normal};
     bool geometry_initialized{}, native_pitch{true};
+    std::uint16_t prev_held{};
+    std::uint64_t settle_until{};
 } orbit;
 bool valid(std::uint32_t p, unsigned bytes) {
     return !(p & 3u) && p >= 0x08800000u && p <= 0x0A000000u - bytes;
@@ -295,6 +298,15 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
     const auto request = requests.exchange(0);
     const auto hunter = m.aot_load32(r + 0xA84);
     const auto hunter_state=m.aot_load8(hunter+0x29C);
+    // A fresh L press outside combat lets the original recenter settle (~300 ms).
+    const auto now=now_ns();
+    if((held & 0x100) && !(orbit.prev_held & 0x100) && hunter_state==0)orbit.settle_until=now+300000000u;
+    orbit.prev_held=held;
+    const bool settling=now<orbit.settle_until;
+    if(settling) {
+        orbit.smooth_yaw=orbit.smooth_pitch=0;orbit.yaw_remainder=0;
+        if(pitch_valid) {orbit.elevation=p[preset].angle;orbit.native_pitch=true;}
+    }
     if(hunter_state!=0 && hunter_state!=3) {
         orbit.smooth_yaw=orbit.smooth_pitch=0;
         return; // Preserve special-state orientation as well as its framing.
@@ -319,7 +331,7 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
             }
             orbit.yaw_remainder = 0;
             orbit.smooth_yaw = orbit.smooth_pitch = 0;
-            if (std::getenv("MHFU_TARGET_CAMERA_TRACE")) {
+            if (::portablekit::fu::env_once<"MHFU_TARGET_CAMERA_TRACE">()) {
                 std::printf("[target-camera] snap=%08X yaw=%u elevation=%.3f\n", monster.actor, angle, orbit.elevation);
                 std::fflush(stdout);
             }
@@ -342,7 +354,7 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
     };
     const float yaw_delta=move(orbit.smooth_yaw,requested_yaw);
     const float pitch_delta=move(orbit.smooth_pitch,requested_pitch);
-    if (!(held & 0x1A0) && std::isfinite(orbit.smooth_yaw)) {
+    if (!settling && !(held & 0x1A0) && std::isfinite(orbit.smooth_yaw)) {
         const float units = orbit.yaw_remainder - yaw_delta * (65536.0f / 360.0f);
         const int delta = static_cast<int>(std::clamp(units, -65536.0f, 65536.0f));
         orbit.yaw_remainder = units - delta;
@@ -355,7 +367,7 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
             m.aot_store16(c + 0x82, static_cast<std::uint16_t>(m.aot_load16(c + 0x82) + delta));
         }
     } else {orbit.yaw_remainder = 0;orbit.smooth_yaw=0;}
-    if (pitch_valid && !(held & 0x150) && std::isfinite(orbit.smooth_pitch)) {
+    if (pitch_valid && !settling && !(held & 0x150) && std::isfinite(orbit.smooth_pitch)) {
         if(pitch_delta!=0) {
             orbit.elevation=math::pitch_step(orbit.elevation,pitch_delta,pitch_min.load(),pitch_max.load());
             orbit.native_pitch=false;
@@ -388,7 +400,7 @@ void geometry(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastVie
     const auto framing=math::framing(state,native.height,native_focus);
     const bool excluded=framing==math::Framing::Excluded;
     const float f=excluded?native_focus:framing==math::Framing::Low?30.f:preset_focus;
-    auto desired=(excluded || orbit.native_pitch || (m.aot_load16(c+0x84)&0x150))
+    auto desired=(excluded || orbit.native_pitch || now_ns()<orbit.settle_until || (m.aot_load16(c+0x84)&0x150))
         ?native:math::geometry(orbit.elevation,distance,f);
     if(!orbit.geometry_initialized) {
         orbit.previous_geometry=native;orbit.transition_from=native;
@@ -396,7 +408,7 @@ void geometry(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastVie
     } else if(framing!=orbit.framing) {
         orbit.transition_from=orbit.previous_geometry;orbit.transition_time=0;
         orbit.framing=framing;
-        if(std::getenv("MHFU_MODERN_CAMERA_TRACE"))
+        if(::portablekit::fu::env_once<"MHFU_MODERN_CAMERA_TRACE">())
             std::printf("[modern-camera] state=%u framing=%u native-height=%.3f native-focus=%.3f\n",
                 state,unsigned(framing),native.height,native_focus);
     }

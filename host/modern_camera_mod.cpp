@@ -1,4 +1,5 @@
 #include "modern_camera.hpp"
+#include "env_once.hpp"
 #include "camera_aim.hpp"
 #include "monster_catalog.hpp"
 #include "target_icon.hpp"
@@ -125,7 +126,7 @@ void draw() {
     list->AddRectFilled({x,y}, {x+width,y+30*scale}, IM_COL32(12,12,16,220), 5*scale);
     draw_target_icon(list, {x+15*scale,y+15*scale}, 8*scale);
     list->AddText(font, 14*scale, {x+31*scale,y+7*scale}, IM_COL32(245,245,245,255), name);
-    if (const auto *flag = std::getenv("MHFU_TARGET_CAMERA_PREVIEW"); flag && flag[0] == '1' && !flag[1])
+    if (const auto *flag = ::portablekit::fu::env_once<"MHFU_TARGET_CAMERA_PREVIEW">(); flag && flag[0] == '1' && !flag[1])
         list->AddText(font, 10*scale, {x,y-14*scale}, IM_COL32(255,224,112,255), "Target preview - sample monsters");
 }
 }

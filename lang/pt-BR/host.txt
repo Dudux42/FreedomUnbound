@@ -1137,6 +1137,9 @@ launcher.mods_warning.backup_failed=O backup falhou: {0}
 # Flatpak only: under a failed export or backup.
 # EN: The Flatpak can read your folders but write only to its own data folder and to Downloads. Pick Downloads or the manual backups folder; Open the manual backups folder shows where that is.
 launcher.save.flatpak_note=O Flatpak pode ler suas pastas, mas só grava na própria pasta de dados e em Downloads. Escolha Downloads ou a pasta de backups manuais; Abrir a pasta de backups manuais mostra onde ela fica.
+# Shown at the top of the Saves screen when the Saves folder next to the game cannot be written to. {0} = that folder, {1} = where the saves are kept instead.
+# EN: Saves could not be kept in {0} because that folder is not writable, so they are still in {1}. Move the game to a folder you can write to, such as Documents or the Desktop, to keep them next to it.
+launcher.save.fallback_note=Não foi possível guardar os saves em {0} porque essa pasta não permite gravação; eles continuam em {1}. Mova o jogo para uma pasta onde você possa gravar, como Documentos ou a Área de Trabalho, para mantê-los ao lado dele.
 # Header of the Back up screen and its result screen.
 # EN: Back up saves
 launcher.save.backup.title=Fazer backup dos saves

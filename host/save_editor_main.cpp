@@ -11,6 +11,8 @@
 #include <memory>
 #include <algorithm>
 #include <stdexcept>
+#include <system_error>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -24,6 +26,41 @@ fs::path selected_save,selected_elf,selected_iso,last_backup;
 std::unique_ptr<ed::Session> session;
 std::vector<unsigned> hunter_indices;
 std::vector<fs::path> profiles;
+std::vector<fs::path> profile_elfs; // same size as profiles: the EBOOT.ELF to use when none sits beside the profile (Saves folder)
+// The game keeps saves in <game folder>\Saves (install::save_data_directory in PortableKit) and
+// records that folder in saves-location.txt in its data folder under %APPDATA%.
+const wchar_t *const kSaveInProfile=L"ms0/PSP/SAVEDATA/ULUS10391/MHP2NDG.BIN";
+fs::path game_data_folder(const wchar_t *name) {
+    wchar_t appdata[32768]{};
+    if(!GetEnvironmentVariableW(L"APPDATA",appdata,32768)) return {};
+    return fs::path(appdata)/L"FreedomUnite"/name;
+}
+// (Saves folder, EBOOT.ELF) pairs that hold a hunter save, the current game first.
+std::vector<std::pair<fs::path,fs::path>> saves_folder_profiles() {
+    std::vector<std::pair<fs::path,fs::path>> found;
+    const auto add=[&](const fs::path &root,const fs::path &elf) {
+        std::error_code ec;
+        if(root.empty() || !fs::is_regular_file(root/kSaveInProfile,ec)) return;
+        for(const auto &entry:found) if(fs::equivalent(entry.first,root,ec)) return;
+        found.emplace_back(root,elf);
+    };
+    for(const auto *name:{L"FreedomUnite",L"FreedomUnite-Test"}) {
+        const auto data=game_data_folder(name);
+        if(data.empty()) continue;
+        std::ifstream in(data/L"saves-location.txt",std::ios::binary);
+        std::string line; std::getline(in,line);
+        while(!line.empty() && (line.back()=='\r' || line.back()=='\n' || line.back()==' ')) line.pop_back();
+        if(line.empty()) continue;
+        const int size=MultiByteToWideChar(CP_UTF8,0,line.data(),static_cast<int>(line.size()),nullptr,0);
+        if(size<=0) continue;
+        std::wstring wide_path(static_cast<std::size_t>(size),L'\0');
+        MultiByteToWideChar(CP_UTF8,0,line.data(),static_cast<int>(line.size()),wide_path.data(),size);
+        add(fs::path(wide_path),data/L"EBOOT.ELF");
+    }
+    wchar_t exe[32768]{};
+    if(GetModuleFileNameW(nullptr,exe,32768)) add(fs::path(exe).parent_path()/L"Saves",game_data_folder(L"FreedomUnite")/L"EBOOT.ELF");
+    return found;
+}
 bool initializing{};
 bool diagnostic_mode{};
 unsigned displayed_hunter{};
@@ -215,6 +252,11 @@ bool save_changes() {
             MessageBoxW(window,confirmation.c_str(),L"Save completed",MB_OK|MB_ICONINFORMATION);
         }
         return true;
+    } catch(const ed::SavedButStale &e) {
+        pending_items.clear(); EnableWindow(backup_button,TRUE);
+        message(wide(e.what()));
+        if(!diagnostic_mode) MessageBoxW(window,wide(e.what()).c_str(),L"Saved \u2014 reopen the editor",MB_OK|MB_ICONWARNING);
+        return true;
     } catch(const std::exception &e) {
         error(e);
         if(!diagnostic_mode) MessageBoxW(window,wide(e.what()).c_str(),L"Save did not complete",MB_OK|MB_ICONERROR);
@@ -285,13 +327,17 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
         }
         label(L"Save profile",22,82);
         profile_picker=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,182,78,552,140,Profile);
+        for(const auto &entry:saves_folder_profiles()) {
+            const auto text=L"Saves folder: "+entry.first.wstring()+(profiles.empty()?L" (current game)":L"");
+            SendMessageW(profile_picker,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text.c_str())); profiles.push_back(entry.first); profile_elfs.push_back(entry.second);
+        }
         wchar_t appdata[32768]{};
         if(GetEnvironmentVariableW(L"APPDATA",appdata,32768)) {
             for(const auto *name:{L"FreedomUnite",L"FreedomUnite-Test"}) {
                 const auto data=fs::path(appdata)/L"FreedomUnite"/name;
                 if(!fs::is_regular_file(data/L"ms0/PSP/SAVEDATA/ULUS10391/MHP2NDG.BIN")) continue;
-                const auto text=std::wstring(name)+(profiles.empty() && std::wstring(name)==L"FreedomUnite"?L" (current game)":L" (older test profile)");
-                SendMessageW(profile_picker,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text.c_str())); profiles.push_back(data);
+                const auto text=std::wstring(name)+(std::wstring(name)==L"FreedomUnite"?(profiles.empty()?L" (current game)":L" (old copy; the game now keeps saves in the Saves folder)"):L" (older test profile)");
+                SendMessageW(profile_picker,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text.c_str())); profiles.push_back(data); profile_elfs.push_back({});
             }
         }
         trace("Controls ready"); return 0;
@@ -306,12 +352,14 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l) {
             }
             const auto data=profiles[row]; selected_save=data/L"ms0/PSP/SAVEDATA/ULUS10391/MHP2NDG.BIN";
             if(fs::is_regular_file(data/L"EBOOT.ELF")) selected_elf=data/L"EBOOT.ELF";
+            else if(static_cast<std::size_t>(row)<profile_elfs.size() && fs::is_regular_file(profile_elfs[static_cast<std::size_t>(row)])) selected_elf=profile_elfs[static_cast<std::size_t>(row)];
             selected_iso.clear(); open_session();
         } else if(LOWORD(w)==OpenSave && HIWORD(w)==BN_CLICKED) {
             if(!allow_discard()) return 0;
             const auto path=pick(L"Open a Freedom Unite hunter save",L"Hunter save (MHP2NDG.BIN)\0MHP2NDG.BIN\0\0",selected_save);
             if(!path.empty()) { selected_save=path; if(fs::exists(path.parent_path().parent_path().parent_path().parent_path().parent_path()/L"EBOOT.ELF")) {
                 selected_elf=path.parent_path().parent_path().parent_path().parent_path().parent_path()/L"EBOOT.ELF"; selected_iso.clear(); }
+                else if(selected_elf.empty()) { const auto elf=game_data_folder(L"FreedomUnite")/L"EBOOT.ELF"; if(fs::is_regular_file(elf)) selected_elf=elf; }
                 open_session(); }
         } else if(LOWORD(w)==GameFile && HIWORD(w)==BN_CLICKED) {
             if(!allow_discard()) return 0;
@@ -370,6 +418,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show) {
     wchar_t appdata[32768]{};
     if(smoke && (selected_save.empty() || selected_elf.empty() || selected_iso.empty())) { DestroyWindow(hwnd); CloseHandle(singleton); return 2; }
     if(!selected_save.empty() && !selected_elf.empty()) open_session();
+    else if(const auto saves_profiles=saves_folder_profiles(); !saves_profiles.empty() && fs::is_regular_file(saves_profiles.front().second)) {
+        selected_save=saves_profiles.front().first/kSaveInProfile; selected_elf=saves_profiles.front().second; open_session();
+    }
     else if(GetEnvironmentVariableW(L"APPDATA",appdata,32768)) {
         auto data=fs::path(appdata)/L"FreedomUnite"/L"FreedomUnite";
         const auto testing=fs::path(appdata)/L"FreedomUnite"/L"FreedomUnite-Test";

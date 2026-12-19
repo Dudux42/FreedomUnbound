@@ -12,7 +12,8 @@ bool valid(unsigned p, unsigned size) {
 }
 void set_enabled(bool on) { enabled.store(on); }
 std::uint32_t scaled_hp(std::uint32_t hp) {
-    // Native HP is a positive signed halfword; preserve invalid/sentinel values.
+    // Called at 09AC91B4, after cvt.w.s at 09AC91B0: fpr[0] holds the integer HP
+    // bits (base halfword x rank multiplier), not a float. Preserve invalid/sentinel values.
     return hp && hp <= 32767 ? std::max(1u, (hp*65u+50u)/100u) : hp;
 }
 bool eligible(const psprecomp::AllegrexContext &c, const psprecomp::AotFastView &m) {

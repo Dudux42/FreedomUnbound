@@ -1,4 +1,5 @@
 #include "equipment_wishlist.hpp"
+#include "env_once.hpp"
 #include "wishlist_scene.hpp"
 #include "wishlist_feedback.hpp"
 #include "gpu/ge_state.hpp"
@@ -46,13 +47,14 @@ void refresh_names() {
 void enable(const std::filesystem::path &) {
     scene_enabled=true;scene={};feedback.clear();ui_quest=false;
     notifications.clear();notification_hunter.clear();item_names.clear();names_stamp={};next_names_check={};
-    set_enabled(true,install::user_data_directory()/"wishlist");refresh_names();
+    install::copy_legacy_to_save_data("wishlist");
+    set_enabled(true,install::save_data_directory()/"wishlist");refresh_names();
     std::puts("[wishlist] enabled");std::fflush(stdout);
 }
 void disable() {scene_enabled=false;set_enabled(false);notifications.clear();feedback.clear();scene={};}
 bool visible() {
     refresh_names();const auto state=view();
-    if(std::getenv("MHFU_WISHLIST_TRACE")) {
+    if(::portablekit::fu::env_once<"MHFU_WISHLIST_TRACE">()) {
         static bool previous=false;const bool shown=presented(state);
         if(previous!=shown){std::printf("[wishlist-visibility] visible=%u village=%u quest=%u notices=%zu time=%.3f\n",shown,state.village,state.quest,state.notices.size(),scene_clock());std::fflush(stdout);previous=shown;}
     }
@@ -231,7 +233,7 @@ void observe_scene(const gpu::DrawCall &call,const psprecomp::GuestMemory &memor
     if(!scene_enabled || call.clear_mode)return;
     if(!call.through && (!call.vertices.empty() || call.raw_count)) {
         const bool town=memory.load32(0x09AA5770)==0x27BDFDC0 && memory.load32(0x09AA49F8)==0x27BDFFF0;
-        if(std::getenv("MHFU_WISHLIST_TRACE")){static int previous=-1;if(previous!=int(town)){previous=int(town);std::printf("[wishlist-scene] world village=%u vertices=%zu raw=%u\n",town,call.vertices.size(),call.raw_count);std::fflush(stdout);}}
+        if(::portablekit::fu::env_once<"MHFU_WISHLIST_TRACE">()){static int previous=-1;if(previous!=int(town)){previous=int(town);std::printf("[wishlist-scene] world village=%u vertices=%zu raw=%u\n",town,call.vertices.size(),call.raw_count);std::fflush(stdout);}}
         scene.world(town,scene_clock());return;
     }
     if(!call.through || call.vertices.size()<2)return;
@@ -249,7 +251,7 @@ void observe_scene(const gpu::DrawCall &call,const psprecomp::GuestMemory &memor
         }
         if(left<=1 && top<=1 && right>=479 && bottom>=271 && blocks_scene(call.texture.enabled,low_alpha,alpha,black)) {
             scene.cover();
-            if(std::getenv("MHFU_WISHLIST_TRACE")) {
+            if(::portablekit::fu::env_once<"MHFU_WISHLIST_TRACE">()) {
                 static std::string previous;const auto key=std::to_string(call.texture.address)+":"+std::to_string(alpha)+":"+std::to_string(call.vertices.size());
                 if(previous!=key){previous=key;std::printf("[wishlist-scene] cover texture=%08X textured=%u alpha=%u material=%08X color=%08X blend=%u,%u vertices=%zu\n",call.texture.address,call.texture.enabled,alpha,call.material_color,call.vertices[0].color,call.blend.source_factor,call.blend.destination_factor,call.vertices.size());std::fflush(stdout);}
             }

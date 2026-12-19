@@ -1,6 +1,7 @@
 #include "weapon_tree.hpp"
 #include "psprecomp/runtime.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <chrono>
@@ -186,7 +187,26 @@ void frame(const psprecomp::AotFastView &m) {
         const auto id=unsigned(m.aot_load16(item+2));
         owned.emplace(type,id);
     }
-    for(auto &node:chart->nodes)node.weapon.owned=owned.contains({node.weapon.type,node.weapon.id});
+    std::array<unsigned,2048> inventory{};
+    for(unsigned group=0;group<2;group++) {
+        const unsigned base=state+(group==0 ? 0x3428u : 0x43C8u),count=group==0 ? 1000 : 24;
+        for(unsigned slot=0;slot<count;slot++) {
+            const auto id=m.aot_load16(base+slot*4),quantity=m.aot_load16(base+slot*4+2);
+            if(id && id<inventory.size() && quantity && quantity<=99)inventory[id]+=quantity;
+        }
+    }
+    std::set<std::pair<unsigned,unsigned>> immediately_available;
+    for(const auto &edge:chart->edges) {
+        const auto parent=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &n){return n.weapon.id==edge[0];});
+        const auto child=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &n){return n.weapon.id==edge[1];});
+        if(parent==chart->nodes.end() || child==chart->nodes.end() || !owned.contains({parent->weapon.type,parent->weapon.id}) || child->weapon.operation!=1 || !child->weapon.material_count)continue;
+        const bool ready=std::all_of(child->weapon.materials.begin(),child->weapon.materials.begin()+child->weapon.material_count,[&](Material material){return material.item<inventory.size() && inventory[material.item]>=material.quantity;});
+        if(ready)immediately_available.emplace(child->weapon.type,child->weapon.id);
+    }
+    for(auto &node:chart->nodes) {
+        node.weapon.owned=owned.contains({node.weapon.type,node.weapon.id});
+        node.weapon.upgrade_ready=immediately_available.contains({node.weapon.type,node.weapon.id});
+    }
 }
 std::optional<Chart> snapshot() {std::lock_guard lock(mutex);if(!enabled || now()-seen>300000000)return {};return chart;}
 bool available() {std::lock_guard lock(mutex);return enabled && chart && !chart->nodes.empty() && now()-seen<=300000000;}

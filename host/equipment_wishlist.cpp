@@ -1,4 +1,5 @@
 #include "equipment_wishlist.hpp"
+#include "env_once.hpp"
 #include "weapon_tree.hpp"
 #include "fu_text_table.hpp"
 #include "install/user_data.hpp"
@@ -58,8 +59,9 @@ std::string read_text(const psprecomp::AotFastView &m,unsigned p) {
 bool lobby(const psprecomp::AotFastView &m) {
     return m.aot_load32(0x09AA5770)==0x27BDFDC0 && m.aot_load32(0x09AA49F8)==0x27BDFFF0;
 }
+bool read_failed=false;  // this hunter's file could not be loaded: never overwrite it
 void save() {
-    if(storage.empty() || hunter_key.empty())return;
+    if(storage.empty() || hunter_key.empty() || read_failed)return;
     std::error_code ec;std::filesystem::create_directories(storage,ec);if(ec)return;
     auto destination=storage/(hunter_key+".txt"),temporary=destination;temporary+=".tmp";
     {std::ofstream out(temporary,std::ios::binary|std::ios::trunc);list.write(out);out.flush();if(!out)return;}
@@ -81,14 +83,17 @@ void identify(const psprecomp::AotFastView &m,unsigned state) {
     char key[24];std::snprintf(key,sizeof(key),"%016llx",static_cast<unsigned long long>(hash));
     if(hunter_key==key)return;
     list={};current.notices.clear();current.wishlist.clear();pin_feedback.reset();crafted_notice_pending=false;hunter_key=key;current.hunter=key;was_town=false;
+    read_failed=false;
     const auto path=storage/(hunter_key+".txt");std::error_code ec;
     const auto length=std::filesystem::file_size(path,ec);
-    if(!ec && length<4*1024*1024) {
+    if(!ec && length>=4*1024*1024) { read_failed=true; std::fprintf(stderr,"[wishlist] pin file too large; left untouched\n"); }
+    else if(!ec) {
         std::ifstream in(path,std::ios::binary);
         if(!list.read(in)) {
+            read_failed=true;
             auto backup=path;backup+=".invalid";
-            std::filesystem::copy_file(path,backup,std::filesystem::copy_options::skip_existing,ec);
-            std::fprintf(stderr,"[wishlist] invalid pin file ignored\n");
+            std::filesystem::copy_file(path,backup,std::filesystem::copy_options::overwrite_existing,ec);
+            std::fprintf(stderr,"[wishlist] invalid pin file kept as .invalid; pins this session won't be saved\n");
         }
     }
 }
@@ -143,7 +148,7 @@ void item_name(unsigned id,const std::string &value) {std::lock_guard lock(mutex
 std::string item_name(unsigned id) {
     std::lock_guard lock(mutex);
     if(const auto found=names.find(id);found!=names.end())return found->second;
-    const auto path=install::user_data_directory()/"save-preview"/"equipment-names.bin";
+    static const auto path=install::user_data_directory()/"save-preview"/"equipment-names.bin";
     const auto now=std::chrono::steady_clock::now();
     if(path!=item_table_path || now>=item_table_check) {
         item_table_check=now+std::chrono::seconds(1);
@@ -173,7 +178,7 @@ unsigned triggers(bool left,bool right,bool available) {
     std::lock_guard lock(mutex);
     if(!available){held=3;requested=0;return 0;}
     const unsigned buttons=(left?1u:0u)|(right?2u:0u),pressed=buttons&~std::exchange(held,buttons);
-    if(enabled && pressed && std::getenv("MHFU_WISHLIST_TRACE")) {
+    if(enabled && pressed && ::portablekit::fu::env_once<"MHFU_WISHLIST_TRACE">()) {
         std::printf("[wishlist-trigger] pressed=%u smithy=%u selected=%u age-ms=%llu\n",pressed,current.smithy,current.selected.has_value(),static_cast<unsigned long long>((now_ns()-frame_time)/1000000));std::fflush(stdout);
     }
     if(!enabled || !current.smithy || !current.selected || now_ns()-frame_time>200000000)return 0;
@@ -228,7 +233,7 @@ void frame(const psprecomp::AotFastView &m) {
     if(town)current.selected=selected(m);
     current.smithy=current.selected.has_value();
     if(requested) {
-        if(std::getenv("MHFU_WISHLIST_TRACE")) {
+        if(::portablekit::fu::env_once<"MHFU_WISHLIST_TRACE">()) {
             std::printf("[wishlist-request] buttons=%u selected=%u matching=%u\n",requested,current.selected.has_value(),current.selected && current.selected->key==requested_key);std::fflush(stdout);
         }
         if(current.selected && current.selected->key==requested_key) {

@@ -1,5 +1,7 @@
 #include "gathering_map.hpp"
+#include "equipment_preview.hpp"
 #include "mod_overlay.hpp"
+#include "mod_manager.hpp"
 #include "launcher_ini.hpp"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -18,9 +20,10 @@
 namespace portablekit::fu::gathering_map {
 namespace {
 std::array<ImTextureData *,5> icons{};
-void load_icon(unsigned index,const std::filesystem::path &folder,const char *name) {
+std::array<ImTextureData *,2> hd_atlases{};
+void load_icon(unsigned index,const std::filesystem::path &path) {
     if(index>=icons.size() || icons[index])return;
-    std::ifstream file(folder/"icons"/name,std::ios::binary);
+    std::ifstream file(path,std::ios::binary);
     if(!file)return;
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
     if(bytes.empty() || bytes.size()>1024*1024)return;
@@ -33,6 +36,27 @@ void load_icon(unsigned index,const std::filesystem::path &folder,const char *na
     stbi_image_free(pixels);
     ImGui::RegisterUserTexture(texture);
     icons[index]=texture;
+}
+void load_hd_atlas(unsigned page,const std::filesystem::path &folder) {
+    if(page>=hd_atlases.size() || hd_atlases[page])return;
+    constexpr const char *names[]{"items-00000000535e616b070e3774.png","items-00000000e3fce3fbeb2f4e67.png"};
+    for(const auto &path:{folder/names[page],folder/"textures"/names[page]}) {
+        std::ifstream file(path,std::ios::binary);
+        if(!file)continue;
+        std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
+        if(bytes.empty() || bytes.size()>8*1024*1024)continue;
+        int width=0,height=0,channels=0;
+        auto *pixels=stbi_load_from_memory(bytes.data(),static_cast<int>(bytes.size()),&width,&height,&channels,4);
+        const int base=page?128:256;
+        if(!pixels || width<base || height<base || width%base || height%base) {if(pixels)stbi_image_free(pixels);continue;}
+        auto *texture=new ImTextureData;
+        texture->Create(ImTextureFormat_RGBA32,width,height);
+        std::memcpy(texture->GetPixels(),pixels,static_cast<size_t>(width)*height*4);
+        stbi_image_free(pixels);
+        ImGui::RegisterUserTexture(texture);
+        hd_atlases[page]=texture;
+        return;
+    }
 }
 constexpr const char *keys[]{"gathering_map.gather", "gathering_map.mine", "gathering_map.bugs", "gathering_map.carve", "gathering_map.fishing"};
 void load_options() {
@@ -58,10 +82,19 @@ void options() {
     if(!error.empty())ImGui::TextWrapped("%s",error.c_str());
 }
 void enable(const std::filesystem::path &folder) {
-    load_icon(static_cast<unsigned>(Kind::Mine),folder,"pickaxe.png");
-    load_icon(static_cast<unsigned>(Kind::Bugs),folder,"bug-net.png");
-    load_icon(static_cast<unsigned>(Kind::Gather),folder,"herb.png");
-    load_icon(static_cast<unsigned>(Kind::Fishing),folder,"fishing-rod.png");
+    constexpr const char *names[]{"gathering.png","mining.png","bug-catching.png","carving.png","fishing.png"};
+    for(unsigned i=0;i<icons.size();++i)load_icon(i,folder/"icons"/"nodes"/names[i]);
+    for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,folder);
+    for(const auto &mod:mods::enabled()) {
+        if(mod.folder.lexically_normal()==folder.lexically_normal())continue;
+        for(unsigned i=0;i<icons.size();++i)load_icon(i,mod.folder/"icons"/"nodes"/names[i]);
+        for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,mod.folder);
+        if(!mod.content.empty() && mod.content.lexically_normal()!=mod.folder.lexically_normal())
+        {
+            for(unsigned i=0;i<icons.size();++i)load_icon(i,mod.content/"icons"/"nodes"/names[i]);
+            for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,mod.content);
+        }
+    }
     load_options();set_enabled(true);
 }
 void disable() {set_enabled(false);}
@@ -79,6 +112,20 @@ void draw() {
     for(auto marker:v.markers) {
         const auto p=point(marker.x,marker.y);
         const auto index=static_cast<unsigned>(marker.kind);
+        if(index<v.native_icons.size()) {
+            if(icons[index] && icons[index]->GetTexID()!=ImTextureID_Invalid) {
+                const float extent=r*2.35f;
+                const ImVec2 at{p.x-extent*.5f,p.y-extent*.5f};
+                d->AddImage(icons[index]->GetTexRef(),at,{at.x+extent,at.y+extent});
+            } else if(const auto &style=v.native_icons[index]) {
+                const float extent=r*2.35f;
+                const float scale=extent/std::max(style->width,style->height);
+                const float x=p.x-style->width*scale*.5f,y=p.y-style->height*scale*.5f;
+                if(style->page<hd_atlases.size() && equipment::draw_sprite_from_atlas(*style,hd_atlases[style->page],x,y,extent,d))continue;
+                equipment::draw_sprite(*style,x,y,extent,d);
+            }
+            continue;
+        }
         const auto color=marker.kind==Kind::Mine ? IM_COL32(123,203,255,245) : marker.kind==Kind::Bugs ? IM_COL32(255,216,101,245) : marker.kind==Kind::Carve ? IM_COL32(245,236,220,245) : marker.kind==Kind::Fishing ? IM_COL32(108,226,221,245) : IM_COL32(125,230,143,245);
         d->AddCircleFilled(p,r+1.3f,IM_COL32(7,18,14,225));
         if(index<icons.size() && icons[index] && icons[index]->GetTexID()!=ImTextureID_Invalid) {
@@ -86,16 +133,6 @@ void draw() {
             const float extent=r*2.35f;
             const ImVec2 at{p.x-extent*.5f,p.y-extent*.5f};
             d->AddImage(texture->GetTexRef(),at,{at.x+extent,at.y+extent});
-        } else if(marker.kind==Kind::Mine) {
-            d->AddLine({p.x-r*.6f,p.y+r*.7f},{p.x+r*.4f,p.y-r*.65f},color,r*.5f);
-            d->AddBezierQuadratic({p.x-r,p.y-r*.35f},{p.x,p.y-r*1.2f},{p.x+r,p.y+r*.15f},color,r*.5f);
-        } else if(marker.kind==Kind::Bugs) {
-            d->AddCircleFilled({p.x-r*.45f,p.y-r*.2f},r*.55f,color);
-            d->AddCircleFilled({p.x+r*.45f,p.y-r*.2f},r*.55f,color);
-            d->AddLine({p.x,p.y-r*.6f},{p.x,p.y+r*.75f},IM_COL32(255,249,218,255),r*.45f);
-        } else if(marker.kind==Kind::Carve) {
-            d->AddTriangleFilled({p.x-r*.5f,p.y+r*.2f},{p.x+r*.85f,p.y-r*.85f},{p.x+r*.35f,p.y+r*.15f},color);
-            d->AddLine({p.x-r*.8f,p.y+r*.8f},{p.x-r*.25f,p.y+r*.25f},IM_COL32(240,141,105,255),r*.45f);
         } else if(marker.kind==Kind::Fishing) {
             const ImVec2 fish[]{
                 {p.x-r,p.y},{p.x-r*.42f,p.y-r*.62f},{p.x+r*.35f,p.y-r*.5f},
@@ -105,14 +142,7 @@ void draw() {
             d->AddPolyline(fish,6,IM_COL32(7,18,14,255),ImDrawFlags_Closed,std::max(1.f,r*.18f));
             d->AddTriangleFilled({p.x+r*.2f,p.y},{p.x+r*.95f,p.y-r*.6f},{p.x+r*.95f,p.y+r*.6f},color);
             d->AddCircleFilled({p.x-r*.48f,p.y-r*.08f},std::max(1.f,r*.13f),IM_COL32(7,18,14,255));
-        } else {
-            const ImVec2 leaf[]{
-                {p.x-r*.9f,p.y+r*.2f},{p.x-r*.48f,p.y-r*.5f},{p.x+r*.15f,p.y-r*.82f},
-                {p.x+r*.88f,p.y-r*.28f},{p.x+r*.42f,p.y+r*.52f},{p.x-r*.24f,p.y+r*.75f}
-            };
-            d->AddConvexPolyFilled(leaf,6,color);
-            d->AddPolyline(leaf,6,IM_COL32(7,18,14,255),ImDrawFlags_Closed,std::max(.8f,r*.14f));
-            d->AddLine({p.x-r*.72f,p.y+r*.46f},{p.x+r*.67f,p.y-r*.44f},IM_COL32(220,255,222,255),std::max(.8f,r*.14f));
+
         }
     }
     d->PopClipRect();

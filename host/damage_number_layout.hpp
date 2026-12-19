@@ -15,7 +15,6 @@ struct Number {
     int amount{};
     double born{};
     float x{0.5f}, y{0.46f};
-    unsigned lane{};
     std::array<float, 3> world{};
     Affinity affinity{};
     bool positioned{};
@@ -31,7 +30,7 @@ inline Pose pose(const Number &number, double now) {
 }
 class Animation {
 public:
-    void clear() { count_ = 0; next_lane_ = 0; }
+    void clear() { count_ = 0; }
     void expire(double now) {
         std::size_t keep = 0;
         for (std::size_t i = 0; i < count_; ++i)
@@ -47,7 +46,7 @@ public:
             --count_;
         }
         numbers_[count_++] = {amount, born, std::clamp(x, 0.0f, 1.0f),
-                              std::clamp(y, 0.0f, 1.0f), next_lane_++ % 20, {}, affinity, false};
+                              std::clamp(y, 0.0f, 1.0f), {}, affinity, false};
     }
     void add_world(int amount, double born, const std::array<float, 3> &world, Affinity affinity) {
         if (amount <= 0 || !std::isfinite(born)) return;
@@ -62,6 +61,5 @@ public:
 private:
     std::array<Number, 20> numbers_{};
     std::size_t count_{};
-    unsigned next_lane_{};
 };
 }

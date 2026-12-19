@@ -4,12 +4,15 @@
 #include <array>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace portablekit::fu::editor {
 inline constexpr std::size_t slot_stride=0x6b100, box_offset=0x3f88, box_slots=1000;
 inline constexpr std::size_t zenny_offset=0x6a250, points_offset=0x6a248;
+// Thrown after the save was written and verified, when only the editor reload failed.
+struct SavedButStale : std::runtime_error { using std::runtime_error::runtime_error; };
 inline constexpr std::uint32_t currency_limit=9999999, stack_limit=99;
 struct Item { std::uint16_t id{}; std::string name; };
 struct GameData { SaveTable table{}; savedata::Block key{}; std::vector<Item> items; };

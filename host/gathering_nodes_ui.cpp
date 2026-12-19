@@ -1,17 +1,32 @@
 #include "gathering_nodes.hpp"
+#include "env_once.hpp"
 #include "gathering_marker_layout.hpp"
+#include "equipment_preview.hpp"
 #include "damage_events.hpp"
 #include "mod_overlay.hpp"
+#include "mod_manager.hpp"
 #include "launcher_ini.hpp"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "ui/layer.hpp"
 #include "gpu/vulkan_renderer.hpp"
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_NO_STDIO
+#include "../portablekit/third_party/stb_image.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <map>
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <charconv>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 namespace portablekit::fu::gathering_nodes {
 namespace {
 struct Filter {Kind kind;const char *label;const char *key;};
@@ -24,7 +39,59 @@ unsigned icon_mask=0x1e;
 float icon_size=1.f;
 bool size_dirty{};
 std::string options_error;
+std::array<ImTextureData *,4> hd_icons{};
+std::array<ImTextureData *,2> hd_atlases{};
+constexpr const char *icon_names[]{"gathering.png","bug-catching.png","mining.png","carving.png"};
 unsigned bit(Kind kind){return 1u<<static_cast<unsigned>(kind);}
+void load_icon(unsigned index,const std::filesystem::path &path) {
+    if(index>=hd_icons.size())return;
+    static std::map<std::filesystem::path,ImTextureData *> cache;  // decoded once, reused on re-enable (no leak)
+    if(const auto hit=cache.find(path.lexically_normal()); hit!=cache.end()) { hd_icons[index]=hit->second; return; }
+    std::ifstream file(path,std::ios::binary);
+    if(!file)return;
+    std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
+    if(bytes.empty() || bytes.size()>1024*1024)return;
+    int width=0,height=0,channels=0;
+    auto *pixels=stbi_load_from_memory(bytes.data(),static_cast<int>(bytes.size()),&width,&height,&channels,4);
+    if(!pixels || width<1 || height<1 || width>512 || height>512){if(pixels)stbi_image_free(pixels);return;}
+    auto *texture=new ImTextureData;
+    texture->Create(ImTextureFormat_RGBA32,width,height);
+    std::memcpy(texture->GetPixels(),pixels,static_cast<size_t>(width)*height*4);
+    stbi_image_free(pixels);
+    ImGui::RegisterUserTexture(texture);
+    cache.emplace(path.lexically_normal(),texture);
+    hd_icons[index]=texture;
+}
+void load_icon_overrides(const std::filesystem::path &folder) {
+    for(unsigned i=0;i<hd_icons.size();++i) {
+        load_icon(i,folder/"icons"/"nodes"/icon_names[i]);
+        load_icon(i,folder/"icons"/icon_names[i]);
+    }
+}
+void load_hd_atlas(unsigned page,const std::filesystem::path &folder) {
+    if(page>=hd_atlases.size() || hd_atlases[page])return;
+    constexpr const char *names[]{"items-00000000535e616b070e3774.png","items-00000000e3fce3fbeb2f4e67.png"};
+    static std::map<std::filesystem::path,ImTextureData *> cache;  // decoded once, reused on re-enable (no leak)
+    for(const auto &path:{folder/names[page],folder/"textures"/names[page]}) {
+        if(const auto hit=cache.find(path.lexically_normal()); hit!=cache.end()) { hd_atlases[page]=hit->second; return; }
+        std::ifstream file(path,std::ios::binary);
+        if(!file)continue;
+        std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
+        if(bytes.empty() || bytes.size()>8*1024*1024)continue;
+        int width=0,height=0,channels=0;
+        auto *pixels=stbi_load_from_memory(bytes.data(),static_cast<int>(bytes.size()),&width,&height,&channels,4);
+        const int base=page?128:256;
+        if(!pixels || width<base || height<base || width%base || height%base) {if(pixels)stbi_image_free(pixels);continue;}
+        auto *texture=new ImTextureData;
+        texture->Create(ImTextureFormat_RGBA32,width,height);
+        std::memcpy(texture->GetPixels(),pixels,static_cast<size_t>(width)*height*4);
+        stbi_image_free(pixels);
+        ImGui::RegisterUserTexture(texture);
+        cache.emplace(path.lexically_normal(),texture);
+        hd_atlases[page]=texture;
+        return;
+    }
+}
 void load_options() {
     static const bool loaded=[] {
         for(const auto &filter:filters)if(launcher_ini::get(filter.key)=="0")icon_mask &= ~bit(filter.kind);
@@ -64,7 +131,20 @@ bool fresh(Status status) {
         std::chrono::steady_clock::now().time_since_epoch()).count();
     return status.kind != Kind::None && now >= status.timestamp && now - status.timestamp < 250000000;
 }
-void enable(const std::filesystem::path &) { load_options();set_enabled(true); damage_events::set_camera_enabled(true); }
+void enable(const std::filesystem::path &folder) {
+    load_options();hd_icons={};hd_atlases={};load_icon_overrides(folder);
+    for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,folder);
+    for(const auto &mod:mods::enabled()) {
+        if(mod.folder.lexically_normal()==folder.lexically_normal())continue;
+        load_icon_overrides(mod.folder);
+        for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,mod.folder);
+        if(!mod.content.empty() && mod.content.lexically_normal()!=mod.folder.lexically_normal()) {
+            load_icon_overrides(mod.content);
+            for(unsigned page=0;page<hd_atlases.size();++page)load_hd_atlas(page,mod.content);
+        }
+    }
+    set_enabled(true);damage_events::set_camera_enabled(true);
+}
 void disable() { save_size();set_enabled(false); damage_events::set_camera_enabled(false); }
 bool visible() {
     if(size_dirty && !ImGui::IsAnyItemActive())save_size();
@@ -79,7 +159,7 @@ void draw() {
     const auto point = ui::Layer::get().renderer().project_overlay_world(status.head, &camera.view);
     if (!point) return;
     const auto *vp = ImGui::GetMainViewport();
-    if (std::getenv("MHFU_GATHERING_PREVIEW"))
+    if (const auto *flag = ::portablekit::fu::env_once<"MHFU_GATHERING_PREVIEW">(); flag && flag[0] == '1' && !flag[1])
         ImGui::GetForegroundDrawList()->AddText({vp->Pos.x + 16, vp->Pos.y + vp->Size.y - 36},
             IM_COL32(255, 220, 140, 255), "Gathering preview - sample marker above hunter");
     const float r = std::clamp(vp->Size.y * (25.0f / 544.0f), 16.0f, 64.0f) * icon_size;
@@ -100,6 +180,22 @@ void draw() {
     const auto p = [&](float x, float y) { return ImVec2{center.x + x*r, center.y + y*r}; };
     const auto ink = IM_COL32(255, 255, 240, 255);
     const auto edge = IM_COL32(0, 0, 0, 255);
+    const auto draw_native_icon=[&] {
+        const unsigned index=status.kind==Kind::Gather?0:status.kind==Kind::Bugs?1:status.kind==Kind::Mine?2:status.kind==Kind::Carve?3:4;
+        if(index>=hd_icons.size())return false;
+        const float extent=r*1.72f;
+        if(hd_icons[index] && hd_icons[index]->GetTexID()!=ImTextureID_Invalid) {
+            list->AddImage(hd_icons[index]->GetTexRef(),{center.x-extent*.5f,center.y-extent*.5f},{center.x+extent*.5f,center.y+extent*.5f});
+            return true;
+        }
+        if(status.native_icon) {
+            const auto &style=*status.native_icon;
+            if(style.page<hd_atlases.size() && equipment::draw_sprite_from_atlas(style,hd_atlases[style.page],center.x-extent*.5f,center.y-extent*.5f,extent,list))return true;
+            if(equipment::draw_sprite(style,center.x-extent*.5f,center.y-extent*.5f,extent,list))return true;
+        }
+        return false;
+    };
+    if(draw_native_icon())return;
     const auto line = [&](ImVec2 a, ImVec2 b, ImU32 color, float width) {
         list->AddLine(a,b,edge,width+r*.09f);
         list->AddLine(a,b,color,width);

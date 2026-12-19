@@ -1,4 +1,5 @@
 #include "native_prompts.hpp"
+#include "env_once.hpp"
 #include "native_prompt_model.hpp"
 #include "native_prompt_draw.hpp"
 #include "controller_prompts.hpp"
@@ -30,7 +31,7 @@ int atlas(const gpu::TextureState &texture,const psprecomp::GuestMemory &memory)
         else if(texture.width>=208 && texture.height>=160 && strip_hash(p,texture.width,104,144)==0xbe5685f8c9c5304dull)result=1;
     }
     if(atlases.size()>=128)atlases.clear();atlases.emplace(key,result);
-    if(result>=0 && std::getenv("MHFU_NATIVE_PROMPTS_TRACE")){
+    if(result>=0 && ::portablekit::fu::env_once<"MHFU_NATIVE_PROMPTS_TRACE">()){
         std::printf("[native-prompts] atlas=%d address=%08X key=%016llX\n",result,texture.address,static_cast<unsigned long long>(key));std::fflush(stdout);
     }
     return result;
@@ -41,7 +42,7 @@ void enable_native(bool value){active.store(value);}
 bool transform_native(const gpu::DrawCall &call,const psprecomp::GuestMemory &memory,std::vector<gpu::DrawCall> &out) {
     if(!active.load() || !call.through || call.clear_mode || !call.texture.enabled || call.vertices.empty() ||
        call.texture.width<104 || call.texture.height<16 || call.texture.width>512 || call.texture.height>512)return false;
-    if(std::getenv("MHFU_NATIVE_PROMPTS_TRACE") && call.vertices.size()<=6) {
+    if(::portablekit::fu::env_once<"MHFU_NATIVE_PROMPTS_TRACE">() && call.vertices.size()<=6) {
         const auto &a=call.vertices.front(),&b=call.vertices.back();
         if((a.texcoord[1]<32 && a.texcoord[0]<216) || (a.texcoord[1]>=144 && a.texcoord[1]<160)) {
             const auto sheet=atlas(call.texture,memory);

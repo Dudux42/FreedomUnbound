@@ -1,5 +1,6 @@
 #include "buff_icons.hpp"
 #include "mod_overlay.hpp"
+#include "mod_manager.hpp"
 #include "imgui.h"
 #include "imgui_internal.h"
 #define STB_IMAGE_STATIC
@@ -13,14 +14,24 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 namespace portablekit::fu::buff_icons {
 namespace {
+enum class Icon : unsigned {Attack,Defense,Stamina,Recovery,Heat,Cold,Vision,DefenseDown,ResistanceUp,
+    Poison,Paralysis,Sleep,Ko,Count};
+constexpr std::array<const char *,static_cast<unsigned>(Icon::Count)> icon_files{
+    "AttackUp02.png","DefenseUp02.png","InfStamina.png","DmgRecUp.png","HotDrink.png","CoolDrink.png",
+    "Psychoserum.png","DefenseDn02.png","ResistUp.png","StatusEffect-Poison.png","StatusEffect-Para.png",
+    "StatusEffect-Sleep.png","StatusEffect-KO.png"};
 std::filesystem::path mod_folder;
-std::array<ImTextureData *,capacity> icons{};
-void load_icon(Kind kind,const char *name) {
-    std::ifstream file(mod_folder/"icons"/name,std::ios::binary);
+std::array<ImTextureData *,icon_files.size()> icons{};
+std::array<ImTextureData *,melody_count> melody_icons{};
+void load_icon(ImTextureData *&slot,const std::filesystem::path &path) {
+    static std::map<std::filesystem::path,ImTextureData *> cache;  // decoded once, reused on re-enable (no leak)
+    if(const auto hit=cache.find(path.lexically_normal()); hit!=cache.end()) { slot=hit->second; return; }
+    std::ifstream file(path,std::ios::binary);
     if(!file)return;
     std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});
     if(bytes.empty() || bytes.size()>1024*1024)return;
@@ -32,14 +43,50 @@ void load_icon(Kind kind,const char *name) {
     std::memcpy(texture->GetPixels(),pixels,static_cast<size_t>(width)*height*4);
     stbi_image_free(pixels);
     ImGui::RegisterUserTexture(texture);
-    icons[static_cast<unsigned>(kind)]=texture;
+    cache.emplace(path.lexically_normal(),texture);
+    slot=texture;
+}
+void load_icon_overrides(const std::filesystem::path &folder) {
+    for(unsigned i=0;i<icon_files.size();++i) {
+        const auto name=icon_files[i];
+        const auto categorized=folder/"icons"/"buffs"/name;
+        const auto flat=folder/"icons"/name;
+        if(std::filesystem::exists(categorized))load_icon(icons[i],categorized);
+        if(std::filesystem::exists(flat))load_icon(icons[i],flat);
+    }
+    for(unsigned i=0;i<melody_count;++i) {
+        char name[40];std::snprintf(name,sizeof(name),"HuntingHornEffect%02u.png",i+1);
+        const auto categorized=folder/"icons"/"buffs"/name;
+        const auto flat=folder/"icons"/name;
+        if(std::filesystem::exists(categorized))load_icon(melody_icons[i],categorized);
+        if(std::filesystem::exists(flat))load_icon(melody_icons[i],flat);
+    }
+}
+ImTextureData *icon_for(Kind kind) {
+    switch(kind) {
+    case Kind::Attack:return icons[static_cast<unsigned>(Icon::Attack)];
+    case Kind::Defense:return icons[static_cast<unsigned>(Icon::Defense)];
+    case Kind::Stamina:return icons[static_cast<unsigned>(Icon::Stamina)];
+    case Kind::Recovery:return icons[static_cast<unsigned>(Icon::Recovery)];
+    case Kind::Heat:return icons[static_cast<unsigned>(Icon::Heat)];
+    case Kind::Cold:return icons[static_cast<unsigned>(Icon::Cold)];
+    case Kind::Vision:return icons[static_cast<unsigned>(Icon::Vision)];
+    default:return nullptr;
+    }
 }
 void enable(const std::filesystem::path &folder) {
     mod_folder=folder;
-    load_icon(Kind::Attack,"AttackUp02.png");
-    load_icon(Kind::Recovery,"DmgRecUp.png");
-    load_icon(Kind::Heat,"HotDrink.png");
-    load_icon(Kind::Cold,"CoolDrink.png");
+    icons={};melody_icons={};
+    load_icon_overrides(mod_folder);
+    // Enabled retexture mods can provide sharper replacements without a
+    // dependency on a particular retexture pack or mod ID. As with other
+    // shared icons, later enabled mods win.
+    for(const auto &mod:mods::enabled()) {
+        if(mod.folder.lexically_normal()==mod_folder.lexically_normal())continue;
+        load_icon_overrides(mod.folder);
+        if(!mod.content.empty() && mod.content.lexically_normal()!=mod.folder.lexically_normal())
+            load_icon_overrides(mod.content);
+    }
     set_enabled(true);std::puts("[buff-icons] enabled");
 }
 void disable() {set_enabled(false);}
@@ -109,12 +156,13 @@ void draw() {
             }
         }
         const auto ink=a.red ? IM_COL32(255,48,48,255) : base;
-        if(index<item_count && icons[index] && icons[index]->GetTexID()!=ImTextureID_Invalid) {
-            auto *texture=icons[index];
+        ImTextureData *texture=index<item_count ? icon_for(buff.kind) : melody_icons[index-item_count];
+        if(!texture && index>=item_count)texture=icon_for(shape);
+        if(texture && texture->GetTexID()!=ImTextureID_Invalid) {
             const ImVec2 extent{r*2.2f*texture->Width/float(std::max(texture->Width,texture->Height)),
                                 r*2.2f*texture->Height/float(std::max(texture->Width,texture->Height))};
             const ImVec2 at{center.x-extent.x*.5f,center.y-extent.y*.5f};
-            d->AddImage(texture->GetTexRef(),at,{at.x+extent.x,at.y+extent.y});
+            d->AddImage(texture->GetTexRef(),at,{at.x+extent.x,at.y+extent.y},ImVec2{0,0},ImVec2{1,1},a.red ? IM_COL32(255,48,48,255) : IM_COL32(255,255,255,255));
             if(a.red)d->AddCircle(center,r+scale,IM_COL32(255,48,48,255),20,std::max(1.f,scale));
         } else {
             d->AddCircleFilled(center,r+scale,IM_COL32(5,12,13,215),20);

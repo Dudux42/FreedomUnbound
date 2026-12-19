@@ -80,6 +80,16 @@ std::string timestamp() {
 
 fs::path logs_directory() {
 #ifdef _WIN32
+    // Portable mode (portable.txt next to the exe): <exe dir>\data\logs, as
+    // launcher_entry.cpp and user_data_directory() use.
+    {
+        wchar_t exe[32768];
+        const DWORD length = GetModuleFileNameW(nullptr, exe, 32768u);
+        std::error_code error;
+        if (length != 0u && length < 32768u &&
+            fs::is_regular_file(fs::path(std::wstring(exe, length)).parent_path() / L"portable.txt", error))
+            return install::user_data_directory() / "logs";
+    }
     // launcher_entry.cpp's default: %LOCALAPPDATA%\FreedomUnbound\logs.
     wchar_t *local = nullptr;
     fs::path base;
@@ -275,7 +285,9 @@ BugReportResult create_bug_report() {
     result.zip = folder / ("FreedomUnbound-report-" + timestamp() + ".zip");
 
     mz_zip_archive zip{};
-    if (!mz_zip_writer_init_file(&zip, result.zip.string().c_str(), 0)) {
+    std::FILE *zf = _wfopen(result.zip.c_str(), L"wb");
+    if (!zf || !mz_zip_writer_init_cfile(&zip, zf, 0)) {
+        if (zf) std::fclose(zf);
         result.error = "Could not create " + install::path_to_utf8(result.zip);
         return result;
     }
@@ -317,6 +329,7 @@ BugReportResult create_bug_report() {
         put(log.zip_name, scrub_text(read_file(log.path, kMaxLogBytes), log.path.extension() == ".json"));
     ok = mz_zip_writer_finalize_archive(&zip) && ok;
     mz_zip_writer_end(&zip);
+    if (std::fclose(zf) != 0) ok = false;
     if (!ok) {
         fs::remove(result.zip, ec);
         result.error = "Could not write the report zip.";

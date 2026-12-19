@@ -105,6 +105,12 @@ bool download_url(const Entry &e){
  const auto origin=e.url.substr(0,e.url.size()-suffix.size());
  return lower(origin)==lower(e.origin_repository)&&e.url.ends_with(suffix);
 }
+// Each entry may live on its own release tag; read it from the entry's download URL.
+std::string url_release(const std::string &url,const std::string &file){
+ const std::string marker="/releases/download/",tail="/"+file;const auto at=url.rfind(marker);
+ if(at==std::string::npos||!url.ends_with(tail)||url.size()<at+marker.size()+tail.size())return {};
+ return url.substr(at+marker.size(),url.size()-tail.size()-at-marker.size());
+}
 void replace_file(const fs::path &from,const fs::path &to){
 #ifdef _WIN32
  if(!MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
@@ -168,7 +174,7 @@ Index parse(const std::string &text,const Source &source){
  if(text.size()>max_index)throw std::runtime_error("The mod catalogue is too large.");
  const Json root=Reader(text).read();Index out;out.release=root.at("release").str();if(!token(out.release))throw std::runtime_error("Invalid catalogue release.");
  const auto &mods=root.at("mods");if(mods.kind!=Json::Array||mods.array.size()>512)throw std::runtime_error("Invalid mod list.");std::set<std::string> ids,files;
- for(const auto &j:mods.array){Entry e;e.id=j.at("id").str();e.name=j.at("name").str();e.version=j.at("version").str();e.file=j.at("file").str();e.bytes=j.at("bytes").integer();e.sha256=j.at("sha256").str();e.url=j.at("url").str();e.guide=j.at("guide").str();e.origin_repository=origin;e.release=out.release;
+ for(const auto &j:mods.array){Entry e;e.id=j.at("id").str();e.name=j.at("name").str();e.version=j.at("version").str();e.file=j.at("file").str();e.bytes=j.at("bytes").integer();e.sha256=j.at("sha256").str();e.url=j.at("url").str();e.guide=j.at("guide").str();e.origin_repository=origin;e.release=url_release(e.url,e.file);
   if(!token(e.id)||!token(e.version)||!token(e.file)||!e.file.ends_with(".zip")||e.name.empty()||e.name.size()>256||e.name.find_first_of("\r\n")!=std::string::npos||!e.bytes||e.bytes>max_zip||e.sha256.size()!=64||!std::all_of(e.sha256.begin(),e.sha256.end(),[](char c){return(c>='0'&&c<='9')||(c>='a'&&c<='f');})||!ids.insert(e.id).second||!files.insert(e.file).second||!download_url(e)||!e.guide.starts_with("guides/")||e.guide.find("..")!=std::string::npos||e.guide.find_first_of("\\?#\r\n")!=std::string::npos)throw std::runtime_error("The mod catalogue contains an invalid or duplicate entry.");
   out.mods.push_back(std::move(e));
  }return out;

@@ -1,6 +1,7 @@
 #include "save_editor.hpp"
 #include "fu_text_table.hpp"
 #include "kernel/iso_image.hpp"
+#include "install/user_data.hpp"
 #include "save_data/auto_backup.hpp"
 #include "save_data/param_sfo.hpp"
 #include "save_data/savedata_crypto.hpp"
@@ -32,10 +33,10 @@ void put(Bytes &b,std::size_t at,std::uint32_t value,unsigned size) {
 }
 Bytes read(const fs::path &path,std::uintmax_t limit=16*1024*1024) {
     if(!fs::is_regular_file(path) || fs::is_symlink(path) || fs::file_size(path)>limit)
-        fail("Missing, oversized or unsupported file: "+path.filename().string());
+        fail("Missing, oversized or unsupported file: "+install::path_to_utf8(path.filename()));
     std::ifstream in(path,std::ios::binary);
     Bytes bytes(static_cast<std::size_t>(fs::file_size(path)));
-    if(!in.read(reinterpret_cast<char *>(bytes.data()),static_cast<std::streamsize>(bytes.size()))) fail("Could not read "+path.filename().string());
+    if(!in.read(reinterpret_cast<char *>(bytes.data()),static_cast<std::streamsize>(bytes.size()))) fail("Could not read "+install::path_to_utf8(path.filename()));
     return bytes;
 }
 void write(const fs::path &path,const Bytes &bytes) {
@@ -271,14 +272,18 @@ fs::path Session::save(const std::vector<Change> &changes) {
     } catch(...) {
         if(moved_original && !fs::exists(folder)) {
             std::error_code ec; fs::rename(rollback,folder,ec);
-            if(ec) fail("Could not restore the original folder. Recover it from "+rollback.string()+" or "+backup_path.string());
+            if(ec) fail("Could not restore the original folder. Recover it from "+install::path_to_utf8(rollback)+" or "+install::path_to_utf8(backup_path));
         }
         std::error_code ec; fs::remove_all(stage,ec);
         throw;
     }
     std::error_code ec; fs::remove_all(rollback,ec); fs::remove_all(stage,ec);
-    record_save_preview(data_.table,stick_,"ULUS10391","MHP2NDG.BIN",*encoded);
-    refresh();
+    try {
+        record_save_preview(data_.table,stick_,"ULUS10391","MHP2NDG.BIN",*encoded);
+        refresh();
+    } catch(const std::exception &e) {
+        throw SavedButStale(std::string("Your save was written and backed up, but the editor could not reload it (")+e.what()+"). Close and reopen the editor before editing again.");
+    }
     return backup_path;
 }
 }

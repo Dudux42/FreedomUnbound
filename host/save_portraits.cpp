@@ -1,4 +1,5 @@
 #include "save_portraits.hpp"
+#include "env_once.hpp"
 #include "portrait_file.hpp"
 #include "equipment_preview.hpp"
 #include "direct_load.hpp"
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <limits>
@@ -43,7 +45,7 @@ std::vector<std::uint64_t> capture_materials;
 bool capturing=false;
 std::filesystem::path capture_path;
 unsigned capture_slot=3;
-bool model_enabled() { const auto *v=std::getenv("MHFU_MODEL_PREVIEW"); return !v || std::strcmp(v,"0"); }
+bool model_enabled() { const auto *v=::portablekit::fu::env_once<"MHFU_MODEL_PREVIEW">(); return !v || std::strcmp(v,"0"); }
 std::array<float,3> transformed(const std::array<float,16> &m,const std::array<float,3> &v,float w) {
     return {m[0]*v[0]+m[4]*v[1]+m[8]*v[2]+m[12]*w,m[1]*v[0]+m[5]*v[1]+m[9]*v[2]+m[13]*w,m[2]*v[0]+m[6]*v[1]+m[10]*v[2]+m[14]*w};
 }
@@ -92,7 +94,7 @@ void observe_model(const gpu::DrawCall &call,const psprecomp::GuestMemory &memor
         const std::size_t b=i+1;
         if(!append(a)||!append(b)||!append(i+2)) { mesh.vertices.resize(old); continue; }
     }
-    if(std::getenv("MHFU_PORTRAIT_TRACE")&&!mesh.vertices.empty()) {
+    if(::portablekit::fu::env_once<"MHFU_PORTRAIT_TRACE">()&&!mesh.vertices.empty()) {
         float lo[3]={1e30f,1e30f,1e30f},hi[3]={-1e30f,-1e30f,-1e30f};
         for(const auto &v:mesh.vertices) {const float p[]={v.x,v.y,v.z};for(int j=0;j<3;++j){lo[j]=std::min(lo[j],p[j]);hi[j]=std::max(hi[j],p[j]);}}
         std::printf("[model] draw=%zu vertices=%zu lit=%u depth=%u blend=%u texture=%08X size=%ux%u bounds=(%.2f %.2f %.2f)-(%.2f %.2f %.2f)\n",captured.meshes.size(),mesh.vertices.size(),call.lighting_enabled,call.depth.test_enabled,call.blend.enabled,call.texture.address,mesh.width,mesh.height,lo[0],lo[1],lo[2],hi[0],hi[1],hi[2]);
@@ -169,7 +171,7 @@ void frame(psprecomp::Runtime &runtime) {
     const auto menu=m.load32(0x09a44da0);
     if((menu&3) || menu<0x08800000 || !m.contains(menu,2472)) return;
     static unsigned frames{};
-    if(std::getenv("MHFU_PORTRAIT_TRACE") && ++frames%15==1) {
+    if(::portablekit::fu::env_once<"MHFU_PORTRAIT_TRACE">() && ++frames%15==1) {
         std::printf("[portrait] menu=%08X index=%u state=%u model=%08X mode=%u\n",menu,m.load32(menu+8),m.load32(menu+12),m.load32(menu+2380),m.load8(menu+4));
         std::fflush(stdout);
     }
@@ -222,7 +224,17 @@ void draw_save_portrait(unsigned slot,const HunterSummary &hunter,float x,float 
     }
     auto &c=cache[slot];
     // Exact key first, else this slot's newest stale portrait, else placeholder.
-    auto path=portrait_file::choose(preview_file(savedata::memory_stick()).parent_path()/"portraits",slot,hunter.appearance_key,model_enabled());
+    // Remember each slot's choice; rescan only when its key/model setting changes or after 1 s.
+    struct ChosenPortrait { std::string key; bool models{}; std::filesystem::path file; std::chrono::steady_clock::time_point next{}; };
+    static std::array<ChosenPortrait,3> chosen{};
+    auto &memo=chosen[slot<3?slot:2];
+    const auto now=std::chrono::steady_clock::now();
+    if(memo.key!=hunter.appearance_key || memo.models!=model_enabled() || now>=memo.next) {
+        memo={hunter.appearance_key,model_enabled(),
+              portrait_file::choose(preview_file(savedata::memory_stick()).parent_path()/"portraits",slot,hunter.appearance_key,model_enabled()),
+              now+std::chrono::seconds(1)};
+    }
+    auto path=memo.file;
     std::error_code ec;
     const auto stamp=std::filesystem::last_write_time(path,ec);
     if(c.file!=path || (!ec && c.stamp!=stamp)) {
@@ -250,7 +262,7 @@ void draw_save_portrait(unsigned slot,const HunterSummary &hunter,float x,float 
         }
         if(auto result=materials.take(slot,c.ticket)) {
             c.scene=std::move(result->scene);c.rendered_yaw=std::numeric_limits<float>::quiet_NaN();
-            if(std::getenv("MHFU_PORTRAIT_TRACE")) std::printf("[model-materials] slot=%u replaced=%u/%zu\n",slot+1,result->replaced,c.scene.meshes.size());
+            if(::portablekit::fu::env_once<"MHFU_PORTRAIT_TRACE">()) std::printf("[model-materials] slot=%u replaced=%u/%zu\n",slot+1,result->replaced,c.scene.meshes.size());
         }
         auto &io=ImGui::GetIO();
         // Let ImGui retain the original card's active ID until release. A
@@ -266,12 +278,12 @@ void draw_save_portrait(unsigned slot,const HunterSummary &hunter,float x,float 
         if(dragging&&ImGui::IsMouseDragging(ImGuiMouseButton_Left,0.0f)) c.yaw+=io.MouseDelta.x*.012f;
         ImGui::PopID();
         ImGui::SetCursorScreenPos(cursor);
-        if(const auto *angle=std::getenv("MHFU_MODEL_YAW")) c.yaw=static_cast<float>(std::atof(angle));
+        if(const auto *angle=::portablekit::fu::env_once<"MHFU_MODEL_YAW">()) c.yaw=static_cast<float>(std::atof(angle));
         // Exercise consecutive texture uploads in bounded native diagnostics.
-        if(const auto *speed=std::getenv("MHFU_MODEL_SPIN_TEST")) c.yaw=static_cast<float>(ImGui::GetTime()*std::atof(speed));
+        if(const auto *speed=::portablekit::fu::env_once<"MHFU_MODEL_SPIN_TEST">()) c.yaw=static_cast<float>(ImGui::GetTime()*std::atof(speed));
         const int rw=std::clamp(static_cast<int>(width*2),64,768),rh=std::clamp(static_cast<int>(height*2),64,768);
         if(c.yaw!=c.rendered_yaw||rw!=c.render_width||rh!=c.render_height) {
-            if(std::getenv("MHFU_PORTRAIT_TRACE")&&(rw!=c.render_width||rh!=c.render_height))
+            if(::portablekit::fu::env_once<"MHFU_PORTRAIT_TRACE">()&&(rw!=c.render_width||rh!=c.render_height))
                 std::printf("[model-view] slot=%u panel=%.1fx%.1f texture=%dx%d meshes=%zu\n",slot+1,width,height,rw,rh,c.scene.meshes.size());
             const auto image=model::render(c.scene,rw,rh,c.yaw);
             // Rotation updates one persistent texture to avoid GPU allocation churn.
@@ -288,7 +300,7 @@ void draw_save_portrait(unsigned slot,const HunterSummary &hunter,float x,float 
     }
     // An unuploaded texture has no usable descriptor. Keep the placeholder for
     // its first frame rather than submitting an invalid texture reference.
-    if(std::getenv("MHFU_PORTRAIT_TRACE")&&ImGui::GetFrameCount()%30==0&&c.texture)
+    if(::portablekit::fu::env_once<"MHFU_PORTRAIT_TRACE">()&&ImGui::GetFrameCount()%30==0&&c.texture)
         std::printf("[model-texture] slot=%u ptr=%p status=%d id=%llu retire=%u registered=%u\n",slot+1,static_cast<void *>(c.texture),static_cast<int>(c.texture->Status),static_cast<unsigned long long>(c.texture->GetTexID()),c.texture->WantDestroyNextFrame,ImGui::GetCurrentContext()->UserTextures.contains(c.texture));
     if(c.texture&&c.texture->GetTexID()!=ImTextureID_Invalid) {
         const float scale=std::min(width/c.texture->Width,height/c.texture->Height);

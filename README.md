@@ -1,12 +1,18 @@
-# Freedom Unbound — Alpha 0.1.5
+<p align="center">
+  <img src="assets/branding/freedom-unbound-logo-v2.png" alt="Freedom Unbound" width="640">
+</p>
 
-Created by **Team Wyvern Works**
+# Freedom Unbound — Alpha 0.1.7
 
-A Windows native recompilation of **Monster Hunter Freedom Unite**, built on [PortableKit](https://github.com/TeamGDB/PortableKit).
+<img src="assets/branding/wyvern-works-logo.png" width="96" alt="Team Wyvern Works"> Created by Team Wyvern Works
+
+## What is Freedom Unbound?
+
+**Freedom Unbound** is Team Wyvern Works' native Windows recompilation of **Monster Hunter Freedom Unite**, built on [PortableKit](https://github.com/TeamGDB/PortableKit). It runs the game as a native PC application, with a dedicated launcher, configurable controls, save management and optional mods.
 
 Play Freedom Unite on PC with a dedicated launcher, configurable controls, save management and optional mods. You need your own supported USA copy of the game; game files and saves are not included.
 
-## Current stage — Alpha 0.1.5
+## Current stage — Alpha 0.1.7, 18 December 2026
 
 **Playable alpha.** Various Village Elder quests have been tested through **★3**, including progression, hunting, saving and reloading. The full game is expected to be playable, but a complete playthrough has not yet been verified.
 
@@ -14,88 +20,138 @@ Current features:
 
 - Native PC gameplay at the original **30 FPS**, with optional experimental interpolation.
 - A dedicated launcher with English and Brazilian Portuguese interface options.
+- **Fill** aspect ratio: widescreen, 16:10 and resized windows show a wider 3D view; menus and other 2D screens keep their shape.
+- **Portable game data:** saves live in a `Saves` folder next to `FreedomUnbound.exe`. With a `portable.txt` file next to the executable, settings, logs and mods are kept in a `data` folder there as well.
 - Three save cards with rotatable equipped hunters, equipment details, rank, Zenny, Pokke/Guild Points and play time.
 - A **Load** button for each occupied card to start that hunter.
 - Automatic and manual save backups, restore, and compatible PSP save import/export.
 - Configurable keyboard, mouse and gamepad controls.
-- **Fill** aspect ratio: widescreen, 16:10 and resized windows show a wider 3D view; menus and other 2D screens keep their shape.
-- Optional texture, text and supported gameplay mods, with verified downloads from the launcher.
-- An in-game mod manager (**F9**), a texture pack toggle (**F10**) and an Equipment Wishlist panel (**F7**) while its mod is enabled.
-- Texture warmup: texture packs prepare textures a quest area or the village/lobby used on earlier visits before drawing, reducing pop-in.
+- Optional texture, text and supported gameplay mods, with verified downloads from the launcher's Mod Catalog, including saved custom GitHub indexes and expandable source groups.
+- A **Weapon Upgrade Tree** panel (**F8**) while the Weapon Upgrade Tree mod is enabled.
+- **Solo Guildhall Scaling** support for the mod of the same name.
+- An in-game mod manager (**F9**), plus a toggle for an installed texture pack such as the HD pack (**F10**); F10 does nothing if no texture pack is installed.
+- An Equipment Wishlist panel (**F7**) while the Equipment Wishlist mod is enabled.
+- **F7** only does something while its mod is enabled, **F8** only while the Weapon Upgrade Tree mod is enabled, and **F10** only while a texture pack is installed; otherwise you can bind them to game controls.
+- The **Game data** label and save error messages on the **Saves** screen follow the launcher language, including Brazilian Portuguese.
+- Texture packs prepare the replacement textures already seen in a quest area before it is first drawn, reducing pop-in.
+- The launcher, window title and logs use the **Freedom Unbound** name.
 - LAN Host/Join controls for the Online Gathering Hall.
 - Optional cheats for progression testing.
 - Screenshots, update checks and a built-in bug report tool.
 
-**Known issues:** experimental interpolation can distort the background inside the hunter's house. Use 30 FPS if this happens. HD textures can still pop in on first visits; the warmup currently prepares 2 of the 33 known village textures in time. Brief loading hitches may occur. The Gathering Map options and the Equipment Wishlist close hint are shown in English only. LAN connections and player movement are working; full multiplayer quest completion, rewards and save/reload validation remain pending. Internet play, cross-emulator compatibility and broader hardware coverage are unverified.
+### What's new in Alpha 0.1.7
 
-## What's new
+- **Local `Saves` folder:** saves now live next to `FreedomUnbound.exe` instead of on `C:`. On first start, existing saves and Equipment Wishlist pins are copied over, and the originals on `C:` are left untouched.
+- **"Lower frame rate when behind" (Auto FPS):** the frame rate now steps down from 60 to 45 to 30 FPS and climbs back up on its own, instead of getting stuck at 30.
+- **Language flags:** switching the launcher language with the flags now works.
+- **Mod catalog:** mods listed on their own release no longer make the catalog report "invalid or duplicate entry".
+- **Weapon Upgrade Tree** (**F8** while it is enabled) and **Solo Guildhall Scaling** are available as separate downloads from the in-game mod catalog (**F9**).
+- **Camera Unbound** fixes **LB** snapping the camera back behind your hunter.
 
-- **Fill** aspect ratio is now available: widescreen, 16:10 and resized windows show a wider 3D view instead of falling back to Original.
-- **F7** opens the Equipment Wishlist panel while the Equipment Wishlist mod is enabled, with crafted-item notices. **F9** from that panel switches to the mod manager.
-- **F10** toggles an installed texture pack and does nothing if none is installed. When the Wishlist mod is off, **F7** is no longer reserved. It stays the Extra right default, but you can rebind it. When no texture pack is installed, **F10** is free for your own bindings.
-- Texture packs prepare textures already seen in a quest area or the village/lobby before they are first drawn.
-- The **Game data** label and most save error messages on the **Saves** screen follow the launcher language, including Brazilian Portuguese.
-- Installing a mod version that is already installed now says so. Installing an older version asks before replacing the newer one (No is selected first). This applies to dropped ZIPs and to downloads.
-- The launcher, window title and logs use the **Freedom Unbound** name.
-- Brazilian Portuguese accented letters now match the game's font in the pt-BR mod 0.2.3.
+See [release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md) for details.
 
-Mods are separate downloads through the launcher or
-[Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
-See [release notes](RELEASE_NOTES.md) for changes and current limitations.
-LAN quest/reward/save validation, internet/cross-emulator play, broad hardware
-coverage and a complete campaign playthrough remain unverified. Experimental
-interpolation can distort the background inside the hunter's house.
+**Known issues:**
+
+- HD texture packs can still pop in. A fix is planned for 0.1.8.
+- LAN multiplayer (Host/Join before boot) is untested in 0.1.7.
+- In the equipment shop preview, weapon and armour models can draw behind the hunter.
+- Some PCs may see occasional stutter with audio dropouts.
+- Frame interpolation can distort the background inside the hunter's house. Use 30 FPS if this happens.
+- The Gathering Map hints are currently shown in English only.
+- Brief loading hitches may occur. Internet play, cross-emulator compatibility, broader hardware coverage and a complete campaign playthrough are unverified.
 
 ## Next steps
 
 1. Broaden testing across quests, weapons, monsters, maps and different PCs.
 2. Fix reported gameplay, save and stability issues.
 3. Improve interpolation, loading and launcher usability.
-4. Validate full LAN hunts, study internet/cross-emulator play and continue native 60 FPS research.
-5. Consider support for more platforms.
+4. Complete LAN hunt/reward/save testing and study internet/cross-emulator play; native 60 FPS remains a later goal.
+5. Release a Linux version in 0.1.8, together with texture and UI improvements, and a macOS version in 0.1.9, then Freedom Unbound 1.0. A Switch homebrew version is being studied.
 
 These are development goals, with no confirmed release dates.
 
-## Optional mods
+## Mods
 
 Find my Freedom Unite mods, downloads and installation guides in [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
 
-**No mods ship with 0.1.5.** The download contains no texture packs, text mods or gameplay mods; every mod is a separate, optional download.
+**No mods ship with 0.1.7.** The download contains no texture packs, text mods or gameplay mods; every mod is a separate, optional download through the launcher's **Mod Catalog** or [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
 
-| Mod support | What it does |
-| --- | --- |
-| Texture packs | Replace supported game textures, including HD artwork. Enable one texture pack at a time. |
-| Text mods | Replace supported game text and fonts. The launcher's language setting is separate from the game's translation. |
-| Gameplay and HUD mods | Turn on supported features built into Freedom Unbound, such as damage numbers, gathering indicators, monster health, camera controls and key-quest markers. These require a compatible launcher version. |
+### How to install and enable mods
 
-**About mods right now:** under the current approach, mods only switch on features already built into Freedom Unbound, or add data. Texture packs and text mods fully work, and anyone can make them. Mods can't add new features or game logic yet. A plugin system that lets mods add their own features is coming soon.
-
-Browse and download mods directly from the launcher. The **Freedom Unbound Official Mod Page** is included; you can add custom public GitHub indexes and expand or collapse each group. Downloads are checked against the index's size and SHA-256 before installation review.
-
-To install a ZIP manually, **do not extract it**. Drop it onto the launcher's **Mods** page, review the details, choose **Install**, then turn it on.
-
-Press **F9** to manage supported mods in-game. **F10** toggles an installed texture pack, such as the Freedom Unbound HD pack. **F7** opens the Equipment Wishlist while its mod is enabled. New installs remain disabled until you enable them. See [Mod downloads and indexes](MOD_CATALOG.md) and [In-game mod manager](INGAME_MOD_MANAGER.md).
+- **From the launcher:** open **Mods > Browse downloadable mods**, choose an index and version, review the download, then install and enable it. The **Freedom Unbound Official Mod Page** is included; you can add custom public GitHub indexes and expand or collapse each group. Downloads are checked against the index's size and SHA-256 before installation review.
+- **From a ZIP:** download the mod ZIP and **do not extract it**. Drop it onto the launcher's **Mods** page, review the details, choose **Install**, then turn it on.
+- New installs remain disabled until you enable them. Press **F9** in game to manage supported mods and open a mod's **Options**.
+- Enable only one texture pack at a time.
 
 Mods are downloaded separately. Check each mod's guide for launcher requirements, controls and known limitations. Some mods change saved progress. Shared Guild Progression, for example, writes its changes into your save, so turning the mod off later won't undo progress already saved.
 
-For available packages and individual installation guides, visit [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
+### Current mod framework
 
-## Download and play
+Right now a mod can be:
+
+- a **texture pack** (including HD artwork);
+- a **text mod**, with its own font folder;
+- a **toggle** for a feature already built into the launcher.
+
+Mods are data packages (a `mod.json` plus their files). Texture packs and text mods are fully supported, and anyone can make them. New features or game logic can't be added as third-party mods yet, so please don't start building one expecting it to load. A plugin system that lets mods add their own features is coming soon.
+
+Want to build your own? Read [Modding Freedom Unbound](MODDING.md). For native gameplay and overlay providers, see [Native Overlay Support](NATIVE_OVERLAY_SUPPORT.md).
+
+### Official mods
+
+| Mod | What it does |
+| --- | --- |
+| **Just Damage Numbers** | Shows how much damage each hit deals, right above the impact, with a small `*` on critical hits. In **F9 Options** you can change the number size, the hit colours and the strength of the white outline. |
+| **Gathering Unbound** | An icon appears above your hunter when there's something nearby to use: a pickaxe for mining, a bug net for bugs, a knife for carving and a question mark for regular gathering. Hold Circle (or your mapped equivalent) to keep gathering. In **F9 Options** you can turn each icon type on or off and change the icon size. |
+| **Monster Health Bars** | Shows the names and health bars of large monsters in your current area, stacked at the bottom-left of the screen, with poison, paralysis, sleep and stun buildup, and a notification when you break a part. In **F9 Options** you can change the bar size, HP display and colour. |
+| **Camera Unbound** | Move the camera freely with the right stick during quests; the village and Gathering Hall keep their usual camera. **F9 Options** cover sensitivity, inversion, smoothing and monster targeting (ZL/LT/L2 to face the target, ZR/RT/R2 to switch targets). |
+| **Key Quest Indicator** | Adds a gold star beside key quest names in the Village and Gathering Hall, so you can see which quests you need to complete to progress. |
+| **Freedom Unbound HD** | A texture pack that gives the game a visual upgrade with sharper environments, menus, fonts, HUD, hunter and equipment textures. It is a work in progress. Press **F10** during gameplay to switch between HD and original textures. |
+| **Return Timer** | Shows how much time you have left before returning from a completed quest. The countdown sits at the top-centre of the screen and turns red for the last ten seconds. |
+| **Equipment Wishlist** | Keep track of the materials you need for equipment. At the smithy, pin a weapon, upgrade or armour piece with ZR/RT/R2 and remove its pin with ZL/LT/L2. Press **F7** to open your wishlist, which shows how many of each material you have, need and are still missing. |
+| **Adaptive Button Prompts** | Changes supported on-screen button prompts to match your keyboard bindings or connected controller, including Switch, PlayStation and Xbox button art and raised keyboard keycaps. |
+| **Weapon Upgrade Tree** | Highlight a weapon at the smithy and press **F8** to open its upgrade chart, with every upgrade path, including branches you haven't unlocked yet. Select a card to see its stats and materials. Browsing never crafts anything or spends materials. |
+| **Solo Guildhall Scaling** | Large monsters have **35% less HP** in ordinary Offline Gathering Hall quests, so the Hall is fairer when you hunt alone. Online Gathering Hall quests, Village quests and small monsters keep their normal HP. Turn it on or off between quests. |
+
+Weapon Upgrade Tree and Solo Guildhall Scaling need Freedom Unbound **0.1.6** or newer; the other mods need **0.1.5** or newer.
+
+## Install and update
 
 Download the Windows x64 ZIP from the [release page](https://github.com/Dudux42/FreedomUnbound/releases). Choose the playable package under **Assets**, rather than GitHub's automatic Source code download.
 
 **Requirements:** Windows x64, a Vulkan-capable GPU and driver, an AVX-capable CPU, the Microsoft Visual C++ x64 runtime, and **A LEGALLY OBTAINED DUMP of Monster Hunter Freedom Unite — USA version (`ULUS10391`), in ISO format**. You must supply your own dump; game files are not included.
 
-1. Extract the complete ZIP into a writable folder.
-2. Keep all extracted files together and run **`FreedomUnbound.exe`**.
-3. Follow first-run setup and select your supported USA ISO.
-4. Adjust your settings, then choose **Play**. If you already have a hunter, you can use its **Load** button.
+### Install
+
+1. Download `FreedomUnbound-0.1.7-alpha-windows-x64.zip` from **Assets** on the release page. You can check it against the `.sha256` file published next to it.
+2. Extract the complete ZIP into a writable folder. Avoid `Program Files`, so the `Saves` folder can be created next to the executable.
+3. Keep all extracted files together and run **`FreedomUnbound.exe`**.
+4. Follow first-run setup and select your supported USA ISO.
+5. Adjust your settings, then choose **Play**. If you already have a hunter, you can use its **Load** button.
 
 Do not run the game from inside the ZIP or copy only the launcher executable. `Start-Freedom-Unbound.cmd` is available as a fallback.
 
+### Saves and portable mode
+
+- Saves are stored in a `Saves` folder next to `FreedomUnbound.exe`. If that folder is not writable (for example under `Program Files`), saves stay on `C:` and the **Saves** screen shows a notice.
+- To keep settings, logs and mods next to the game as well, create an empty file named `portable.txt` next to `FreedomUnbound.exe`. They are then kept in a `data` folder there, while saves stay in `Saves`.
+- **Copy `Saves` out before deleting or moving a game folder.**
+
+### Update
+
 **Already installed? You can update directly through the launcher.**
 
-## Technical specifications and settings
+To update manually:
+
+1. Close Freedom Unbound.
+2. Extract the complete 0.1.7 ZIP into a new, empty folder. Don't extract it over the old version.
+3. If your old folder has a `Saves` folder, copy it into the new folder next to `FreedomUnbound.exe`.
+4. Run **`FreedomUnbound.exe`** from the new folder. On first start, saves kept on `C:` by earlier versions are copied into `Saves` automatically.
+5. Once 0.1.7 runs and your hunters appear, you can delete the old folder.
+
+Your settings and installed mods are kept in your user data folder (or in `data` in portable mode), so they carry over. Keep a separate copy of your save before updating.
+
+## Settings
 
 | Setting | Explanation |
 | --- | --- |
@@ -106,7 +162,7 @@ Do not run the game from inside the ZIP or copy only the launcher executable. `S
 | Texture filter | Choose sharper or smoother sampling of the game's textures. |
 | Vsync | Synchronizes presentation with your display to reduce tearing. |
 | Frame rate | Gameplay runs at 30 FPS. Higher presentation rates use experimental interpolation; they do not make gameplay native 60 FPS. |
-| Lower when behind | Automatically reduces the presentation rate if the chosen rate would slow the game. |
+| Lower when behind | Automatically reduces the presentation rate if the chosen rate would slow the game, stepping from 60 to 45 to 30 FPS and back up on its own. |
 | Game speed | Normal keeps the game at its intended speed. Unlimited lets it run faster where possible. |
 | Fast loading | Allows faster processing during supported silent loading sections. |
 | Performance | Shows FPS and performance information. F3 toggles the on-screen display. |
@@ -148,6 +204,7 @@ Freedom Unbound keys:
 | Esc (or L3+R3 on a gamepad) | Open the in-game menu. Always reserved. |
 | F3 | Toggle performance information. Always reserved. |
 | F7 / RT | Equipment Wishlist (while that mod is on) |
+| F8 | Weapon Upgrade Tree, at the smithy (while that mod is on) |
 | F9 | Open the in-game mod manager. Always reserved. |
 | F10 | Toggle an installed texture pack; does nothing and is free for your own bindings if none is installed. |
 | F12 | Take a screenshot. Always reserved. |
@@ -193,7 +250,7 @@ To report a problem, use **Report a bug** in the launcher and share the report t
 - [In-game mod manager](INGAME_MOD_MANAGER.md): supported live controls and restart requirements.
 - [LAN multiplayer](LAN_MULTIPLAYER.md): hosting, joining and current test coverage.
 - [Modding Freedom Unbound](MODDING.md): how to create compatible mod packages.
-- [Release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md): Alpha 0.1.5 changes.
+- [Release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md): Alpha 0.1.7 changes.
 - [Disclosures and legal disclaimer](DISCLAIMERS.md).
 
 ## Credits
@@ -203,6 +260,8 @@ To report a problem, use **Report a bug** in the launcher and share the report t
 - **Capcom:** the original Monster Hunter Freedom Unite and Monster Hunter series.
 - **Third-party library contributors:** SDL, FFmpeg, Dear ImGui, Vulkan Loader, miniz, stb, tiny-AES and xxHash. Their license notices are included with the Windows package.
 - **Our playtesters and community:** testing, bug reports and feedback.
+
+Freedom Unbound is an unofficial fan project and is not affiliated with or endorsed by Capcom.
 
 ## AI-use disclosure
 

@@ -22,6 +22,7 @@
 #include "damage_numbers.hpp"
 #include "gathering_nodes.hpp"
 #include "gathering_map.hpp"
+#include "equipment_preview.hpp"
 #include "monster_hp.hpp"
 #include "modern_camera.hpp"
 #include "shared_progression.hpp"
@@ -190,6 +191,7 @@ void overlays_draw() { fu::mod_overlay::draw(); }
     return true;
 }();
 bool transform_game_draw(const gpu::DrawCall &call,const psprecomp::GuestMemory &memory,std::vector<gpu::DrawCall> &out) {
+    if(fu::mod_overlay::is_active("gathering-nodes") && fu::equipment::needs_icons())fu::equipment::observe(call,memory);
     fu::wishlist::observe_scene(call,memory);
     return fu::controller_prompts::transform_native(call,memory,out);
 }

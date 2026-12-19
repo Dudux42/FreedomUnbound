@@ -367,16 +367,17 @@ full campaign coverage and multiplayer have not been verified.
 Native gameplay is 30 FPS. Higher renderer rates are interpolation.
 Read the bundled tester guide for acceptance coverage and known issues.
 
-Alpha 0.1.6 improves the Equipment Wishlist (items past the first smithy page
-can be pinned), shows a hunter portrait on every save card even when its
-picture is out of date, lets keyboard and gamepad reach each save's Load button,
-fixes backups made before a save import, and adds launcher text in Brazilian
-Portuguese. It adds hooks for the Weapon Upgrade Tree (F8 while on) and Solo
-Guildhall Scaling mods, which are separate downloads. F9 opens the in-game mod
-manager; F10 toggles an installed texture pack and does nothing without one.
-LAN Host/Join is available before boot.
+Alpha 0.1.7 keeps saves in a Saves folder next to FreedomUnbound.exe instead
+of on C:. On first start it copies existing saves and Equipment Wishlist pins
+there and leaves the C: originals untouched; if the folder is not writable
+(for example under Program Files) it keeps using C: and says so on the Saves
+screen. Copy Saves out before deleting an old game folder. "Lower frame rate
+when behind" now steps down from 60 to 45 to 30 FPS and climbs back on its own.
+Weapon Upgrade Tree (F8 while on) and Solo Guildhall Scaling are separate
+downloads. F9 opens the in-game mod manager; F10 toggles an installed texture
+pack and does nothing without one. LAN Host/Join is available before boot.
 Read RELEASE_NOTES.md, MOD_CATALOG.md, INGAME_MOD_MANAGER.md and LAN_MULTIPLAYER.md.
-Mod packs and the standalone save editor are separate, not bundled.
+Mod packs are separate downloads, not bundled.
 Read DISCLAIMERS.md for AI-use disclosure and legal/IP information.
 '@ | Set-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
     Get-Content -LiteralPath (Join-Path $workspace 'DISCLAIMERS.md') -Raw | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
@@ -390,7 +391,7 @@ Native 60 FPS hooks and action timing diagnostics are compiled out.
 See the release notes or ALPHA_RELEASE.md for recorded acceptance coverage.
 '@ | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
         if ($ReleaseVersion) {
-            "`r`nRelease version: $ReleaseVersion`r`n60 FPS interpolation is experimental; the house background can distort.`r`nUse 30 FPS for stable reference gameplay. Native 60 FPS is not included.`r`n" | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
+            "`r`nRelease version: $ReleaseVersion`r`nUse 30 FPS for stable reference gameplay. Native 60 FPS is not included.`r`n" | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
         }
     }
     if ($buildInfo.PSObject.Properties['native_60_research_hooks'] -and $buildInfo.native_60_research_hooks) {

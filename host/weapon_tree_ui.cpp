@@ -174,14 +174,15 @@ void stats(const Weapon &w,const std::string &name) {
 bool panel(bool first) {
     static std::optional<Chart> chart;
     static unsigned selected{};
+    static unsigned detail_selected{};
     static bool focus{};
     static bool controller_tooltip{};
     static unsigned tooltip_weapon{};
-    if(first) {chart=snapshot();if(!chart || chart->nodes.empty())return false;selected=chart->selected;focus=true;controller_tooltip=false;tooltip_weapon=0;}
+    if(first) {chart=snapshot();if(!chart || chart->nodes.empty())return false;selected=detail_selected=chart->selected;focus=true;controller_tooltip=false;tooltip_weapon=0;}
     if(!chart || !available())return false;
     const auto *vp=ImGui::GetMainViewport();const float scale=ImGui::GetFontSize()/20.f;
     ImGui::SetNextWindowPos({vp->Pos.x+vp->Size.x*.035f,vp->Pos.y+vp->Size.y*.055f},ImGuiCond_Always);
-    ImGui::SetNextWindowSize({vp->Size.x*.93f,vp->Size.y*.89f},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({vp->Size.x*.65f,vp->Size.y*.89f},ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(.98f);
     bool open=true;
     ImGui::Begin("Weapon Upgrade Tree",&open,ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove);
@@ -214,8 +215,14 @@ bool panel(bool first) {
         const bool hovered=ImGui::IsItemHovered(),focused=ImGui::IsItemFocused();
         if(hovered)selected=n.weapon.id;
         if(focused) {selected=n.weapon.id;ImGui::SetScrollHereX(.5f);ImGui::SetScrollHereY(.5f);}
+        if(ImGui::IsItemActivated())detail_selected=n.weapon.id;
         equipment::draw_icon(item,at.x+10*scale,at.y+(bh-30*scale)*.5f,30*scale,draw);
         if(n.weapon.owned)check_mark(draw,{at.x+bw-25*scale,at.y+bh-18*scale},scale);
+        else if(n.weapon.upgrade_ready) {
+            const ImVec2 marker{at.x+bw-14*scale,at.y+bh-14*scale};
+            draw->AddCircleFilled(marker,5*scale,IM_COL32(238,190,79,255),12);
+            draw->AddCircle(marker,5*scale,IM_COL32(34,39,34,255),12,1.2f*scale);
+        }
         const bool wishlist_active=mod_overlay::is_active("equipment-wishlist");
         const auto recipe=wishlist_recipe(n.weapon,name);
         const bool pinned=wishlist_active && n.weapon.material_count && wishlist::pinned(recipe.key);
@@ -249,6 +256,21 @@ bool panel(bool first) {
     }
     ImGui::SetCursorScreenPos({origin.x+(max_column+1)*(bw+gapx),origin.y+max_rows*(bh+gapy)});ImGui::Dummy({1,1});
     ImGui::EndChild();
+    ImGui::SetNextWindowPos({vp->Pos.x+vp->Size.x*.69f,vp->Pos.y+vp->Size.y*.055f},ImGuiCond_Always);
+    ImGui::SetNextWindowSize({vp->Size.x*.275f,vp->Size.y*.89f},ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(.98f);
+    ImGui::Begin("Weapon Details",nullptr,ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove);
+    const auto detail=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &node){return node.weapon.id==detail_selected;});
+    if(detail!=chart->nodes.end())stats(detail->weapon,equipment::name({true,detail->weapon.type,detail->weapon.id}));
+    else ImGui::TextWrapped("Select a weapon card to see its stats and requirements here.");
+    ImGui::Separator();ImGui::TextUnformatted("Legend");
+    check_mark(ImGui::GetWindowDrawList(),ImGui::GetCursorScreenPos(),scale);
+    ImGui::SameLine(20*scale);ImGui::TextUnformatted("In item box");
+    const auto legend_at=ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddCircleFilled({legend_at.x+5*scale,legend_at.y+8*scale},5*scale,IM_COL32(238,190,79,255),12);
+    ImGui::SameLine(20*scale);ImGui::TextUnformatted("Next upgrade; materials ready");
+    ImGui::TextDisabled("Lines show upgrade paths. A pin marks a Wishlist item.");
+    ImGui::End();
     if(mod_overlay::is_active("equipment-wishlist")) {
         const auto found=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &node){return node.weapon.id==selected;});
         if(found!=chart->nodes.end()) {

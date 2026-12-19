@@ -20,8 +20,24 @@ bool blocked_until_release{}; // A combat press must not restart gathering after
 bool range(std::uint32_t address, std::uint32_t length, unsigned alignment = 4) {
     return address >= 0x08800000u && address <= 0x0A000000u - length && !(address % alignment);
 }
+// Quest gameplay phase (2/3) and no native menu/UI busy flag; the gate repeat_input uses.
+bool safe_to_inject(const psprecomp::AotFastView &mem) {
+    const auto root = mem.aot_load32(0x089CBD04u), state = mem.aot_load32(0x089CC558u);
+    if (!range(root, 0xB00) || !range(state, 0x430)) return false;
+    const auto phase = mem.aot_load8(state + 46);
+    return (phase == 2 || phase == 3) && !mem.aot_load8(root + 0x961);
+}
 float value(const psprecomp::AotFastView &mem, std::uint32_t address) {
     return std::bit_cast<float>(mem.aot_load32(address));
+}
+std::optional<equipment::IconStyle> native_icon(const psprecomp::AotFastView &mem,Kind kind) {
+    struct Reader { const psprecomp::AotFastView &memory;
+        auto load16(std::uint32_t address) const { return memory.aot_load16(address); }
+    } reader{mem};
+    // Native item-icon families: question mark, bugnet, iron pickaxe and pelt.
+    constexpr unsigned sprites[]{107,87,90,88};
+    const unsigned index=kind==Kind::Gather?0:kind==Kind::Bugs?1:kind==Kind::Mine?2:kind==Kind::Carve?3:4;
+    return index<4 ? equipment::read_sprite_style(reader,sprites[index]) : std::nullopt;
 }
 // Resolve the current area's node list from the verified USA map descriptors.
 // All pointers are resolved again on the guest thread; none cross into drawing.
@@ -89,6 +105,7 @@ void update(const psprecomp::AllegrexContext &, const psprecomp::AotFastView &me
     }();
     if (fixture) {
         current.kind = Kind::Gather; current.tool = true;
+        current.native_icon=native_icon(mem,current.kind);
         current.timestamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         for (unsigned i = 0; i < 3; ++i) current.head[i] = value(mem, hunter + 0x40u + i * 4);
@@ -96,8 +113,6 @@ void update(const psprecomp::AllegrexContext &, const psprecomp::AotFastView &me
         return;
     }
     const auto active = mem.aot_load8(hunter + 0x325u);
-    // Temporary carving points use their own native interaction class.
-
     auto list = active <= 1 ? nodes(mem, hunter) : 0;
     const float x = value(mem, hunter + 0x200u);
     const float y = value(mem, hunter + 0x204u);
@@ -159,6 +174,7 @@ void update(const psprecomp::AllegrexContext &, const psprecomp::AotFastView &me
     if (selected) {
         const auto type = mem.aot_load16(selected + 20);
         current.kind = carving ? Kind::Carve : type == 3 ? Kind::Mine : type == 4 ? Kind::Bugs : Kind::Gather;
+        current.native_icon=native_icon(mem,current.kind);
         std::uint16_t tool = 0;
         if (current.kind == Kind::Mine || current.kind == Kind::Bugs) {
             // Pouch entries are four bytes; original mod scans these 25 slots.
@@ -192,7 +208,7 @@ void update(const psprecomp::AllegrexContext &, const psprecomp::AotFastView &me
         if (repeat_ready) repeated_node = selected;
         // Keep the established tool shortcut. Ordinary gathering is entirely
         // native: never force its action or reset its animation counters.
-        if (repeat_ready && tool && action == 0) {
+        if (repeat_ready && tool && action == 0 && safe_to_inject(mem)) {
             mem.aot_store16(hunter + 0x694u, tool);
             mem.aot_store8(hunter + 0x299u, current.kind == Kind::Mine ? 0x51u : 0x52u);
             mem.aot_store8(hunter + 0x1D5u, 0);
@@ -212,12 +228,9 @@ void repeat_input(psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView 
         mem.aot_load32(0x088D61FCu) != 0xAC850484u ||
         mem.aot_load32(0x09A6F490u) != 0x27BDFFF0u ||
         !(mem.aot_load32(0x08A62D88u) & 0x2000u)) return;
-    const auto root = mem.aot_load32(0x089CBD04u), hunter = mem.aot_load32(0x099998F4u);
-    const auto state = mem.aot_load32(0x089CC558u);
-    if (ctx.gpr[4] != hunter || !range(root, 0xB00) || !range(hunter, 0x696) || !range(state, 0x430)) return;
-    const auto phase = mem.aot_load8(state + 46);
-    if ((phase != 2 && phase != 3) || mem.aot_load8(root + 0x961) ||
-        (mem.aot_load32(hunter + 0x410) & 8u) || !mem.aot_load16(repeated_node + 18)) return;
+    const auto hunter = mem.aot_load32(0x099998F4u);
+    if (ctx.gpr[4] != hunter || !range(hunter, 0x696) || !safe_to_inject(mem)) return;
+    if ((mem.aot_load32(hunter + 0x410) & 8u) || !mem.aot_load16(repeated_node + 18)) return;
     const float dx = value(mem, hunter + 0x200) - value(mem, repeated_node);
     const float dz = value(mem, hunter + 0x208) - value(mem, repeated_node + 8);
     const float y = value(mem, hunter + 0x204), ny = value(mem, repeated_node + 4);

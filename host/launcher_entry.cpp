@@ -51,6 +51,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!std::filesystem::is_regular_file(script) ||
             !std::filesystem::is_regular_file(folder / L"FreedomUniteNative.exe"))
             return fail(L"Extract the complete Freedom Unbound package before starting it. Keep the executable, scripts and DLLs together.");
+        // Portable mode: the same <exe dir>\data that user_data_directory() uses.
+        if (logRoot.empty() && std::filesystem::is_regular_file(folder / L"portable.txt"))
+            logRoot = folder / L"data" / L"logs";
         if (logRoot.empty()) {
             wchar_t local[MAX_PATH];
             if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, SHGFP_TYPE_CURRENT, local)))

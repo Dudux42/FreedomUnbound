@@ -101,7 +101,7 @@ bool same_version(const std::string &a, const std::string &b) { return !a.empty(
 bool write_cache_to(const std::filesystem::path &file, const std::string &tag, const std::string &notes) {
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
-    const std::filesystem::path temp = file.string() + ".tmp";
+    std::filesystem::path temp = file; temp += L".tmp";
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out) return false;
