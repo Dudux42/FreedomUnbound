@@ -68,7 +68,9 @@ int main() {
     m.store16(c+0x84,0x10);m.store8(r+0x14,2);m.store32(c+0x70,table+64);step(9,9);
     check(height()==270 && distance()==490);m.store16(c+0x84,0x100);
     const auto before_l=m.load16(c+0x80);step(10,10);check(m.load16(c+0x80)==before_l && height()==270);
-    m.store16(c+0x84,0);step(0,1);
+    m.store16(c+0x84,0);
+    for(int i=0;i<10;++i)step(0,0); // Let the ~300 ms L-recenter settle finish.
+    step(0,1);
     m.store8(hunter+0x29C,3);step(0,1);
     for(int i=0;i<8;++i)step(0,0);
     check(std::abs(std::hypot(height()-30,distance())-490)<.001f);

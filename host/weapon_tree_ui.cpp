@@ -187,15 +187,17 @@ bool panel(bool first) {
     bool open=true;
     ImGui::Begin("Weapon Upgrade Tree",&open,ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoResize|ImGuiWindowFlags_NoMove);
     ImGui::TextUnformatted("Follow the branches. Hover a weapon or confirm it with the controller to view its stats.");
-    ImGui::TextDisabled("All upgrade paths shown, including those not yet unlocked. Highlighted weapon: smithy selection.");
+    ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("All upgrade paths shown, including those not yet unlocked. Highlighted weapon: smithy selection.");
+    ImGui::PopStyleColor();
     const float footer=ImGui::GetFrameHeightWithSpacing()*1.3f;
     ImGui::BeginChild("tree-canvas",{0,-footer},ImGuiChildFlags_Borders,ImGuiWindowFlags_HorizontalScrollbar);
-    const float bw=260*scale,bh=62*scale,gapx=54*scale,gapy=24*scale;
+    const float bw=188*scale,bh=46*scale,gapx=26*scale,gapy=10*scale;
     std::map<unsigned,ImVec2> positions;
     unsigned max_column=0,max_rows=0;
     for(const auto &n:chart->nodes){max_column=std::max(max_column,n.column);max_rows=std::max(max_rows,n.row+1);}
     const auto origin=ImGui::GetCursorScreenPos();
-    for(const auto &n:chart->nodes)positions[n.weapon.id]={origin.x+n.column*(bw+gapx)+12*scale,origin.y+n.row*(bh+gapy)+12*scale};
+    for(const auto &n:chart->nodes)positions[n.weapon.id]={origin.x+n.column*(bw+gapx)+8*scale,origin.y+n.row*(bh+gapy)+8*scale};
     auto *draw=ImGui::GetWindowDrawList();
     for(auto edge:chart->edges) {
         auto a=positions.at(edge[0]),b=positions.at(edge[1]);a.x+=bw;a.y+=bh*.5f;b.y+=bh*.5f;
@@ -203,7 +205,7 @@ bool panel(bool first) {
         draw->AddLine(a,{mid,a.y},IM_COL32(115,152,126,255),2*scale);
         draw->AddLine({mid,a.y},{mid,b.y},IM_COL32(115,152,126,255),2*scale);
         draw->AddLine({mid,b.y},b,IM_COL32(115,152,126,255),2*scale);
-        draw->AddTriangleFilled(b,{b.x-7*scale,b.y-4*scale},{b.x-7*scale,b.y+4*scale},IM_COL32(167,202,173,255));
+        draw->AddTriangleFilled(b,{b.x-6*scale,b.y-3.5f*scale},{b.x-6*scale,b.y+3.5f*scale},IM_COL32(167,202,173,255));
     }
     for(const auto &n:chart->nodes) {
         const EquippedItem item{true,n.weapon.type,n.weapon.id};const auto name=equipment::name(item);
@@ -216,21 +218,21 @@ bool panel(bool first) {
         if(hovered)selected=n.weapon.id;
         if(focused) {selected=n.weapon.id;ImGui::SetScrollHereX(.5f);ImGui::SetScrollHereY(.5f);}
         if(ImGui::IsItemActivated())detail_selected=n.weapon.id;
-        equipment::draw_icon(item,at.x+10*scale,at.y+(bh-30*scale)*.5f,30*scale,draw);
-        if(n.weapon.owned)check_mark(draw,{at.x+bw-25*scale,at.y+bh-18*scale},scale);
+        equipment::draw_icon(item,at.x+6*scale,at.y+(bh-22*scale)*.5f,22*scale,draw);
+        if(n.weapon.owned)check_mark(draw,{at.x+bw-17*scale,at.y+bh-13*scale},.85f*scale);
         else if(n.weapon.upgrade_ready) {
-            const ImVec2 marker{at.x+bw-14*scale,at.y+bh-14*scale};
-            draw->AddCircleFilled(marker,5*scale,IM_COL32(238,190,79,255),12);
-            draw->AddCircle(marker,5*scale,IM_COL32(34,39,34,255),12,1.2f*scale);
+            const ImVec2 marker{at.x+bw-10*scale,at.y+bh-10*scale};
+            draw->AddCircleFilled(marker,4*scale,IM_COL32(238,190,79,255),12);
+            draw->AddCircle(marker,4*scale,IM_COL32(34,39,34,255),12,1.1f*scale);
         }
         const bool wishlist_active=mod_overlay::is_active("equipment-wishlist");
         const auto recipe=wishlist_recipe(n.weapon,name);
         const bool pinned=wishlist_active && n.weapon.material_count && wishlist::pinned(recipe.key);
-        if(pinned)pin_mark(draw,{at.x+bw-25*scale,at.y+5*scale},scale);
-        draw->PushClipRect({at.x+48*scale,at.y},{at.x+bw-8*scale,at.y+bh},true);
-        draw->AddText({at.x+50*scale,at.y+10*scale},IM_COL32(240,241,230,255),name.c_str());
+        if(pinned)pin_mark(draw,{at.x+bw-16*scale,at.y+3*scale},.8f*scale);
+        draw->PushClipRect({at.x+32*scale,at.y},{at.x+bw-6*scale,at.y+bh},true);
+        draw->AddText({at.x+33*scale,at.y+4*scale},IM_COL32(240,241,230,255),name.c_str());
         const auto rarity="Rarity "+std::to_string(n.weapon.rarity+1);
-        draw->AddText({at.x+50*scale,at.y+bh-24*scale},IM_COL32(160,185,170,255),rarity.c_str());draw->PopClipRect();
+        draw->AddText({at.x+33*scale,at.y+23*scale},IM_COL32(160,185,170,255),rarity.c_str());draw->PopClipRect();
         if(hovered)controller_tooltip=false;
         const auto mouse_delta=ImGui::GetIO().MouseDelta;
         if(controller_tooltip && !hovered && (mouse_delta.x!=0 || mouse_delta.y!=0))controller_tooltip=false;
@@ -263,13 +265,23 @@ bool panel(bool first) {
     const auto detail=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &node){return node.weapon.id==detail_selected;});
     if(detail!=chart->nodes.end())stats(detail->weapon,equipment::name({true,detail->weapon.type,detail->weapon.id}));
     else ImGui::TextWrapped("Select a weapon card to see its stats and requirements here.");
+    const float line_h=ImGui::GetTextLineHeight();
     ImGui::Separator();ImGui::TextUnformatted("Legend");
-    check_mark(ImGui::GetWindowDrawList(),ImGui::GetCursorScreenPos(),scale);
-    ImGui::SameLine(20*scale);ImGui::TextUnformatted("In item box");
-    const auto legend_at=ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddCircleFilled({legend_at.x+5*scale,legend_at.y+8*scale},5*scale,IM_COL32(238,190,79,255),12);
-    ImGui::SameLine(20*scale);ImGui::TextUnformatted("Next upgrade; materials ready");
-    ImGui::TextDisabled("Lines show upgrade paths. A pin marks a Wishlist item.");
+    {
+        const auto at=ImGui::GetCursorScreenPos();
+        ImGui::Dummy({16*scale,line_h});
+        check_mark(ImGui::GetWindowDrawList(),{at.x+2*scale,at.y+(line_h-9*scale)*.5f},scale);
+        ImGui::SameLine();ImGui::TextWrapped("In item box");
+    }
+    {
+        const auto at=ImGui::GetCursorScreenPos();
+        ImGui::Dummy({16*scale,line_h});
+        ImGui::GetWindowDrawList()->AddCircleFilled({at.x+7*scale,at.y+line_h*.5f},4.5f*scale,IM_COL32(238,190,79,255),12);
+        ImGui::SameLine();ImGui::TextWrapped("Next upgrade; materials ready");
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("Lines show upgrade paths. A pin marks a Wishlist item.");
+    ImGui::PopStyleColor();
     ImGui::End();
     if(mod_overlay::is_active("equipment-wishlist")) {
         const auto found=std::find_if(chart->nodes.begin(),chart->nodes.end(),[&](const Node &node){return node.weapon.id==selected;});

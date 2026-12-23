@@ -2,17 +2,19 @@
   <img src="assets/branding/freedom-unbound-logo-v2.png" alt="Freedom Unbound" width="640">
 </p>
 
-# Freedom Unbound — Alpha 0.1.7
+# Freedom Unbound — Alpha 0.1.8
 
 <img src="assets/branding/wyvern-works-logo.png" width="96" alt="Team Wyvern Works"> Created by Team Wyvern Works
 
+> **The Linux version is experimental, and your feedback is wanted and appreciated.** Alpha 0.1.8 is the first version for Linux, and it has had only limited testing. Please [open an issue](https://github.com/Dudux42/FreedomUnbound/issues) with your distro, your graphics card and driver, and what happened. See [what has been tested](#linux-experimental).
+
 ## What is Freedom Unbound?
 
-**Freedom Unbound** is Team Wyvern Works' native Windows recompilation of **Monster Hunter Freedom Unite**, built on [PortableKit](https://github.com/TeamGDB/PortableKit). It runs the game as a native PC application, with a dedicated launcher, configurable controls, save management and optional mods.
+**Freedom Unbound** is Team Wyvern Works' native PC recompilation of **Monster Hunter Freedom Unite**, built on [PortableKit](https://github.com/TeamGDB/PortableKit). It runs the game as a native application on Windows and, experimentally, on Linux, with a dedicated launcher, configurable controls, save management and optional mods.
 
 Play Freedom Unite on PC with a dedicated launcher, configurable controls, save management and optional mods. You need your own supported USA copy of the game; game files and saves are not included.
 
-## Current stage — Alpha 0.1.7, 18 December 2026
+## Current stage — Alpha 0.1.8, 23 December 2026
 
 **Playable alpha.** Various Village Elder quests have been tested through **★3**, including progression, hunting, saving and reloading. The full game is expected to be playable, but a complete playthrough has not yet been verified.
 
@@ -39,23 +41,27 @@ Current features:
 - Optional cheats for progression testing.
 - Screenshots, update checks and a built-in bug report tool.
 
-### What's new in Alpha 0.1.7
+### What's new in Alpha 0.1.8
 
-- **Local `Saves` folder:** saves now live next to `FreedomUnbound.exe` instead of on `C:`. On first start, existing saves and Equipment Wishlist pins are copied over, and the originals on `C:` are left untouched.
-- **"Lower frame rate when behind" (Auto FPS):** the frame rate now steps down from 60 to 45 to 30 FPS and climbs back up on its own, instead of getting stuck at 30.
-- **Language flags:** switching the launcher language with the flags now works.
-- **Mod catalog:** mods listed on their own release no longer make the catalog report "invalid or duplicate entry".
-- **Weapon Upgrade Tree** (**F8** while it is enabled) and **Solo Guildhall Scaling** are available as separate downloads from the in-game mod catalog (**F9**).
-- **Camera Unbound** fixes **LB** snapping the camera back behind your hunter.
+- **Linux x64 (experimental):** the first version of Freedom Unbound for Linux.
+- **HD textures:** texture packs are prepared faster when you change areas, which reduces pop-in, and packs that use the PPSSPP **quick** hash are now supported.
+- **Shop and Smithy preview:** weapon and armour models now draw in front of your hunter instead of behind.
+- **Camera:** pressing **L** now lets the camera finish recentering behind your hunter.
+- **Weapon Upgrade Tree:** a more compact layout with smaller weapon cards and a tidier legend.
+
+### Linux (experimental)
+
+- **Tested so far:** only on a virtual display with software graphics. That covered installing the game, creating a new character, autosave, the village, and the Shop and Smithy lists.
+- **Not tested yet:** a real Linux graphics card, controllers, audio, performance, quests, loading an existing save, multiplayer and the Esc menu.
+- **Feedback:** if you try it, please [open an issue](https://github.com/Dudux42/FreedomUnbound/issues) with your distro, your graphics card and driver, and what happened. Reports that it works help too.
 
 See [release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md) for details.
 
 **Known issues:**
 
-- HD texture packs can still pop in. A fix is planned for 0.1.8.
-- LAN multiplayer (Host/Join before boot) is untested in 0.1.7.
-- In the equipment shop preview, weapon and armour models can draw behind the hunter.
-- Some PCs may see occasional stutter with audio dropouts.
+- Occasional stutters, sometimes with audio dropouts on some PCs.
+- HD texture packs can still pop in, especially on a first visit to an area.
+- LAN multiplayer (Host/Join before boot) is untested in 0.1.8.
 - Frame interpolation can distort the background inside the hunter's house. Use 30 FPS if this happens.
 - The Gathering Map hints are currently shown in English only.
 - Brief loading hitches may occur. Internet play, cross-emulator compatibility, broader hardware coverage and a complete campaign playthrough are unverified.
@@ -66,7 +72,7 @@ See [release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md) for details.
 2. Fix reported gameplay, save and stability issues.
 3. Improve interpolation, loading and launcher usability.
 4. Complete LAN hunt/reward/save testing and study internet/cross-emulator play; native 60 FPS remains a later goal.
-5. Release a Linux version in 0.1.8, together with texture and UI improvements, and a macOS version in 0.1.9, then Freedom Unbound 1.0. A Switch homebrew version is being studied.
+5. Improve the experimental Linux version with your feedback and release a macOS version in 0.1.9, then Freedom Unbound 1.0. A Switch homebrew version is being studied.
 
 These are development goals, with no confirmed release dates.
 
@@ -74,7 +80,7 @@ These are development goals, with no confirmed release dates.
 
 Find my Freedom Unite mods, downloads and installation guides in [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
 
-**No mods ship with 0.1.7.** The download contains no texture packs, text mods or gameplay mods; every mod is a separate, optional download through the launcher's **Mod Catalog** or [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
+**No mods ship with 0.1.8.** The download contains no texture packs, text mods or gameplay mods; every mod is a separate, optional download through the launcher's **Mod Catalog** or [Freedom Unbound Mods](https://github.com/Dudux42/FreedomUnboundmods).
 
 ### How to install and enable mods
 
@@ -117,19 +123,29 @@ Weapon Upgrade Tree and Solo Guildhall Scaling need Freedom Unbound **0.1.6** or
 
 ## Install and update
 
-Download the Windows x64 ZIP from the [release page](https://github.com/Dudux42/FreedomUnbound/releases). Choose the playable package under **Assets**, rather than GitHub's automatic Source code download.
+Download the ZIP for your system from the [release page](https://github.com/Dudux42/FreedomUnbound/releases). Choose the playable package under **Assets**, rather than GitHub's automatic Source code download.
 
-**Requirements:** Windows x64, a Vulkan-capable GPU and driver, an AVX-capable CPU, the Microsoft Visual C++ x64 runtime, and **A LEGALLY OBTAINED DUMP of Monster Hunter Freedom Unite — USA version (`ULUS10391`), in ISO format**. You must supply your own dump; game files are not included.
+**Requirements (Windows):** Windows x64, a Vulkan-capable GPU and driver, an AVX-capable CPU, the Microsoft Visual C++ x64 runtime, and **A LEGALLY OBTAINED DUMP of Monster Hunter Freedom Unite — USA version (`ULUS10391`), in ISO format**. You must supply your own dump; game files are not included.
 
 ### Install
 
-1. Download `FreedomUnbound-0.1.7-alpha-windows-x64.zip` from **Assets** on the release page. You can check it against the `.sha256` file published next to it.
+1. Download the ZIP ending in `windows-x64.zip` from **Assets** on the [release page](https://github.com/Dudux42/FreedomUnbound/releases). You can check it against the `.sha256` file published next to it.
 2. Extract the complete ZIP into a writable folder. Avoid `Program Files`, so the `Saves` folder can be created next to the executable.
 3. Keep all extracted files together and run **`FreedomUnbound.exe`**.
 4. Follow first-run setup and select your supported USA ISO.
 5. Adjust your settings, then choose **Play**. If you already have a hunter, you can use its **Load** button.
 
 Do not run the game from inside the ZIP or copy only the launcher executable. `Start-Freedom-Unbound.cmd` is available as a fallback.
+
+### Install on Linux (experimental)
+
+**Requirements:** Linux x86-64, Vulkan graphics support, an AVX-capable CPU and your own legally obtained USA ISO (`ULUS10391`), as above.
+
+1. Download the ZIP ending in `linux-x64.zip` from **Assets** on the [release page](https://github.com/Dudux42/FreedomUnbound/releases).
+2. Extract the complete ZIP into a writable folder and keep all extracted files together.
+3. Run `./start-freedom-unbound.sh` from that folder, then follow first-run setup and select your ISO.
+
+Saves are kept in a `Saves` folder in that same folder.
 
 ### Saves and portable mode
 
@@ -144,10 +160,10 @@ Do not run the game from inside the ZIP or copy only the launcher executable. `S
 To update manually:
 
 1. Close Freedom Unbound.
-2. Extract the complete 0.1.7 ZIP into a new, empty folder. Don't extract it over the old version.
+2. Extract the complete 0.1.8 ZIP into a new, empty folder. Don't extract it over the old version.
 3. If your old folder has a `Saves` folder, copy it into the new folder next to `FreedomUnbound.exe`.
 4. Run **`FreedomUnbound.exe`** from the new folder. On first start, saves kept on `C:` by earlier versions are copied into `Saves` automatically.
-5. Once 0.1.7 runs and your hunters appear, you can delete the old folder.
+5. Once 0.1.8 runs and your hunters appear, you can delete the old folder.
 
 Your settings and installed mods are kept in your user data folder (or in `data` in portable mode), so they carry over. Keep a separate copy of your save before updating.
 
@@ -250,7 +266,7 @@ To report a problem, use **Report a bug** in the launcher and share the report t
 - [In-game mod manager](INGAME_MOD_MANAGER.md): supported live controls and restart requirements.
 - [LAN multiplayer](LAN_MULTIPLAYER.md): hosting, joining and current test coverage.
 - [Modding Freedom Unbound](MODDING.md): how to create compatible mod packages.
-- [Release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md): Alpha 0.1.7 changes.
+- [Release notes](RELEASE_NOTES.md) and [What's new](WHATSNEW.md): Alpha 0.1.8 changes.
 - [Disclosures and legal disclaimer](DISCLAIMERS.md).
 
 ## Credits

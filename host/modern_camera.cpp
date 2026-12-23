@@ -53,7 +53,7 @@ struct Orbit {
     math::Framing framing{math::Framing::Normal};
     bool geometry_initialized{}, native_pitch{true};
     std::uint16_t prev_held{};
-    std::uint64_t settle_until{};
+    float settle_remaining{};
 } orbit;
 bool valid(std::uint32_t p, unsigned bytes) {
     return !(p & 3u) && p >= 0x08800000u && p <= 0x0A000000u - bytes;
@@ -299,10 +299,11 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
     const auto hunter = m.aot_load32(r + 0xA84);
     const auto hunter_state=m.aot_load8(hunter+0x29C);
     // A fresh L press outside combat lets the original recenter settle (~300 ms).
-    const auto now=now_ns();
-    if((held & 0x100) && !(orbit.prev_held & 0x100) && hunter_state==0)orbit.settle_until=now+300000000u;
+    // Counted in camera frame time (orbit.dt), like transition_time.
+    if(orbit.settle_remaining>0)orbit.settle_remaining=std::max(0.f,orbit.settle_remaining-orbit.dt);
+    if((held & 0x100) && !(orbit.prev_held & 0x100) && hunter_state==0)orbit.settle_remaining=.3f;
     orbit.prev_held=held;
-    const bool settling=now<orbit.settle_until;
+    const bool settling=orbit.settle_remaining>0;
     if(settling) {
         orbit.smooth_yaw=orbit.smooth_pitch=0;orbit.yaw_remainder=0;
         if(pitch_valid) {orbit.elevation=p[preset].angle;orbit.native_pitch=true;}
@@ -313,6 +314,7 @@ void yaw(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastView &m)
     }
     const auto monster = targeting_enabled.load() ? select_target(m, hunter, area, (request & 2u) != 0) : Candidate{};
     if ((request & 1u) && monster.actor) {
+        orbit.settle_remaining=0; // A target snap takes over from the L settle.
         const float dx = monster.x - number(m, hunter + 0x200);
         const float dz = monster.z - number(m, hunter + 0x208);
         if (std::hypot(dx, dz) > .01f) {
@@ -400,7 +402,7 @@ void geometry(const psprecomp::AllegrexContext &ctx, const psprecomp::AotFastVie
     const auto framing=math::framing(state,native.height,native_focus);
     const bool excluded=framing==math::Framing::Excluded;
     const float f=excluded?native_focus:framing==math::Framing::Low?30.f:preset_focus;
-    auto desired=(excluded || orbit.native_pitch || now_ns()<orbit.settle_until || (m.aot_load16(c+0x84)&0x150))
+    auto desired=(excluded || orbit.native_pitch || orbit.settle_remaining>0 || (m.aot_load16(c+0x84)&0x150))
         ?native:math::geometry(orbit.elevation,distance,f);
     if(!orbit.geometry_initialized) {
         orbit.previous_geometry=native;orbit.transition_from=native;

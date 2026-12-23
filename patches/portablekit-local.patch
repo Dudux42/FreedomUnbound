@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 63c819d..84e8a82 100644
+index 63c819d..282bd22 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -218,6 +218,7 @@ if(PSPRECOMP_BUILD_TESTS)
@@ -28,7 +28,7 @@ index 63c819d..84e8a82 100644
  
  # Frame interpolation checks: matching draws, cuts, blending, the present
 diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
-index 4f87ea4..6a002c8 100644
+index 4f87ea4..70e63f1 100644
 --- a/cmake/PortableKit.cmake
 +++ b/cmake/PortableKit.cmake
 @@ -67,6 +67,7 @@ set(PORTABLEKIT_HOST_SOURCES
@@ -65,7 +65,7 @@ index 4f87ea4..6a002c8 100644
      third_party/imgui/imgui.cpp
      third_party/imgui/imgui_draw.cpp
 diff --git a/configs/nids.csv b/configs/nids.csv
-index 5c32ea3..dfd80b5 100644
+index 5c32ea3..677b033 100644
 --- a/configs/nids.csv
 +++ b/configs/nids.csv
 @@ -414,6 +414,7 @@ SysMemUserForUser,0x1B4217BC,sceKernelSetCompiledSdkVersion603_605
@@ -77,7 +77,7 @@ index 5c32ea3..dfd80b5 100644
  SysMemUserForUser,0xA291F107,sceKernelMaxFreeMemSize
  SysMemUserForUser,0xF919F628,sceKernelTotalFreeMemSize
 diff --git a/host/audio/audio_sink.cpp b/host/audio/audio_sink.cpp
-index 5f14ac7..473d84a 100644
+index 5f14ac7..3a4e098 100644
 --- a/host/audio/audio_sink.cpp
 +++ b/host/audio/audio_sink.cpp
 @@ -1,17 +1,26 @@
@@ -403,7 +403,7 @@ index 5f14ac7..473d84a 100644
  #if defined(PORTABLEKIT_HAS_SDL_AUDIO)
      return impl_->stream != nullptr;
 diff --git a/host/audio/audio_sink.hpp b/host/audio/audio_sink.hpp
-index 93b83b6..2421b25 100644
+index 93b83b6..fca2405 100644
 --- a/host/audio/audio_sink.hpp
 +++ b/host/audio/audio_sink.hpp
 @@ -38,6 +38,10 @@ public:
@@ -452,7 +452,7 @@ index 93b83b6..2421b25 100644
 +
  } // namespace portablekit::audio
 diff --git a/host/audio/sas_core.cpp b/host/audio/sas_core.cpp
-index 4f61b3b..1fdf951 100644
+index 4f61b3b..4cd3aba 100644
 --- a/host/audio/sas_core.cpp
 +++ b/host/audio/sas_core.cpp
 @@ -1,5 +1,6 @@
@@ -487,7 +487,7 @@ index 4f61b3b..1fdf951 100644
      }
  }
 diff --git a/host/camera/camera_driver.hpp b/host/camera/camera_driver.hpp
-index d873aa2..3e13c23 100644
+index d873aa2..546b2d8 100644
 --- a/host/camera/camera_driver.hpp
 +++ b/host/camera/camera_driver.hpp
 @@ -15,6 +15,11 @@ class Runtime;
@@ -503,7 +503,7 @@ index d873aa2..3e13c23 100644
  // present).
  // A game without a driver has nothing to take what the stick and the mouse
 diff --git a/host/camera/camera_input.cpp b/host/camera/camera_input.cpp
-index b30e984..1c50879 100644
+index b30e984..ebce723 100644
 --- a/host/camera/camera_input.cpp
 +++ b/host/camera/camera_input.cpp
 @@ -43,6 +43,10 @@ void add_motion(Source source, float yaw_degrees, float pitch_degrees) {
@@ -518,7 +518,7 @@ index b30e984..1c50879 100644
          pending.yaw_degrees += rate.yaw * step;
          pending.pitch_degrees += rate.pitch * step;
 diff --git a/host/camera/camera_input.hpp b/host/camera/camera_input.hpp
-index f48419e..dd8f500 100644
+index f48419e..a478e63 100644
 --- a/host/camera/camera_input.hpp
 +++ b/host/camera/camera_input.hpp
 @@ -34,6 +34,8 @@ struct Turn {
@@ -531,7 +531,7 @@ index f48419e..dd8f500 100644
  // What has built up since the last take, which it clears.
  [[nodiscard]] Turn take();
 diff --git a/host/gpu/frame_interpolation.cpp b/host/gpu/frame_interpolation.cpp
-index e927840..cc52ed3 100644
+index e927840..d56cdb9 100644
 --- a/host/gpu/frame_interpolation.cpp
 +++ b/host/gpu/frame_interpolation.cpp
 @@ -10,6 +10,25 @@ constexpr float kPi = 3.14159265358979f;
@@ -664,7 +664,7 @@ index e927840..cc52ed3 100644
                  out.newer_of[i] = Matching::kFollowCamera;
                  ++out.rejected;
 diff --git a/host/gpu/frame_interpolation.hpp b/host/gpu/frame_interpolation.hpp
-index cddc85a..e451ea8 100644
+index cddc85a..fe8fc85 100644
 --- a/host/gpu/frame_interpolation.hpp
 +++ b/host/gpu/frame_interpolation.hpp
 @@ -81,6 +81,9 @@ struct Matching {
@@ -696,7 +696,7 @@ index cddc85a..e451ea8 100644
      Matching result_;
      // The previous pair's camera motion, when that pair was blended.
 diff --git a/host/gpu/frame_pacing.cpp b/host/gpu/frame_pacing.cpp
-index f4ba161..c6919a7 100644
+index f4ba161..bfa2101 100644
 --- a/host/gpu/frame_pacing.cpp
 +++ b/host/gpu/frame_pacing.cpp
 @@ -150,10 +150,24 @@ void RateGovernor::set_requested(double rate) {
@@ -787,7 +787,7 @@ index f4ba161..c6919a7 100644
          }
      }
 diff --git a/host/gpu/frame_pacing.hpp b/host/gpu/frame_pacing.hpp
-index 5ecd057..8af4fea 100644
+index 5ecd057..4bbb8d5 100644
 --- a/host/gpu/frame_pacing.hpp
 +++ b/host/gpu/frame_pacing.hpp
 @@ -121,6 +121,7 @@ struct Second {
@@ -840,7 +840,7 @@ index 5ecd057..8af4fea 100644
      std::vector<int> block_length_;   // how long the next block of each rate lasts
      const char *reason_{""};
 diff --git a/host/gpu/ge_state.cpp b/host/gpu/ge_state.cpp
-index 48af218..59692e1 100644
+index 48af218..3bf0335 100644
 --- a/host/gpu/ge_state.cpp
 +++ b/host/gpu/ge_state.cpp
 @@ -6,12 +6,20 @@
@@ -1189,7 +1189,7 @@ index 48af218..59692e1 100644
  
  // PATCHDIVISION, PATCHPRIMITIVE and PATCHFACING: how finely a patch is cut,
 diff --git a/host/gpu/ge_state.hpp b/host/gpu/ge_state.hpp
-index a187ab4..2a7c88d 100644
+index a187ab4..1ba1a0f 100644
 --- a/host/gpu/ge_state.hpp
 +++ b/host/gpu/ge_state.hpp
 @@ -279,6 +279,7 @@ private:
@@ -1252,7 +1252,7 @@ index 0000000..e8142c4
 +}
 +}
 diff --git a/host/gpu/replacement_textures.cpp b/host/gpu/replacement_textures.cpp
-index b9d1a7d..28f09d7 100644
+index b9d1a7d..68f3335 100644
 --- a/host/gpu/replacement_textures.cpp
 +++ b/host/gpu/replacement_textures.cpp
 @@ -134,7 +134,7 @@ void ReplacementTextures::write_descriptor(const Resident &resident) {
@@ -1274,7 +1274,7 @@ index b9d1a7d..28f09d7 100644
      if (resident_.size() >= kMaxResident) return VK_NULL_HANDLE;
  
 diff --git a/host/gpu/replacement_textures.hpp b/host/gpu/replacement_textures.hpp
-index a110f0b..e177a08 100644
+index a110f0b..f25c836 100644
 --- a/host/gpu/replacement_textures.hpp
 +++ b/host/gpu/replacement_textures.hpp
 @@ -36,7 +36,7 @@ public:
@@ -1308,7 +1308,7 @@ index 0000000..9b8e552
 +[[nodiscard]] std::optional<std::string> take_saved_screenshot();
 +} // namespace portablekit::gpu
 diff --git a/host/gpu/texture_pack.cpp b/host/gpu/texture_pack.cpp
-index 28628eb..de47445 100644
+index 28628eb..ac4dd7e 100644
 --- a/host/gpu/texture_pack.cpp
 +++ b/host/gpu/texture_pack.cpp
 @@ -10,6 +10,8 @@
@@ -1320,7 +1320,140 @@ index 28628eb..de47445 100644
  #include <sstream>
  #include <system_error>
  
-@@ -347,6 +349,7 @@ std::unique_ptr<TexturePack> TexturePack::parse(const std::filesystem::path &dir
+@@ -134,10 +136,18 @@ bool is_paletted(TextureFormat format) {
+            format == TextureFormat::Clut32;
+ }
+ 
+-std::uint32_t data_hash(const std::uint8_t *data, std::size_t size, TexturePackHash hash) {
+-    // xxh64 keys keep the low 32 bits of the 64-bit hash.
+-    return hash == TexturePackHash::Xxh32 ? XXH32(data, size, kDataSeed)
+-                                          : static_cast<std::uint32_t>(XXH64(data, size, kDataSeed));
++std::uint32_t data_hash(const std::uint8_t *data, std::size_t size, TexturePackHash hash,
++                        bool aligned_16 = true) {
++    switch (hash) {
++    case TexturePackHash::Quick:
++        return quick_texture_hash(data, size, aligned_16);
++    case TexturePackHash::Xxh32:
++        return XXH32(data, size, kDataSeed);
++    case TexturePackHash::Xxh64:
++        // xxh64 keys keep the low 32 bits of the 64-bit hash.
++        return static_cast<std::uint32_t>(XXH64(data, size, kDataSeed));
++    }
++    return 0u;
+ }
+ 
+ bool is_hex_name(const std::string &stem) {
+@@ -150,13 +160,75 @@ bool is_hex_name(const std::string &stem) {
+ 
+ // Reads a whole file; empty on failure.
+ std::vector<std::uint8_t> read_file(const std::filesystem::path &path) {
+-    std::ifstream file(path, std::ios::binary);
++    std::ifstream file(path, std::ios::binary | std::ios::ate);
+     if (!file) return {};
+-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
++    const std::streampos end = file.tellg();
++    if (end <= 0) return {};
++    std::vector<std::uint8_t> buffer(static_cast<std::size_t>(end));
++    file.seekg(0, std::ios::beg);
++    if (!file.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(buffer.size()))) return {};
++    return buffer;
+ }
+ 
+ } // namespace
+ 
++std::uint32_t quick_texture_hash(const std::uint8_t *data, std::size_t size, bool aligned_16) noexcept {
++    if (data == nullptr && size != 0u) return 0u;
++    auto u16_le = [data](std::size_t off) noexcept -> std::uint16_t {
++        std::uint8_t b[2];
++        std::memcpy(b, data + off, 2u);
++        return static_cast<std::uint16_t>(static_cast<std::uint16_t>(b[0]) |
++                                          (static_cast<std::uint16_t>(b[1]) << 8u));
++    };
++    auto u32_le = [data](std::size_t off) noexcept -> std::uint32_t {
++        std::uint8_t b[4];
++        std::memcpy(b, data + off, 4u);
++        return static_cast<std::uint32_t>(b[0]) | (static_cast<std::uint32_t>(b[1]) << 8u) |
++               (static_cast<std::uint32_t>(b[2]) << 16u) | (static_cast<std::uint32_t>(b[3]) << 24u);
++    };
++
++    if (aligned_16 && (size & 0x3Fu) == 0u) {
++        std::uint16_t acc[8] = {};
++        std::uint16_t mul[8] = {0xC00Bu, 0x9BD9u, 0x4B73u, 0xB651u, 0x4D9Bu, 0x4309u, 0x0083u, 0x0001u};
++        auto get_word = [](const std::uint16_t (&lanes)[8], std::size_t k) noexcept -> std::uint32_t {
++            return static_cast<std::uint32_t>(lanes[2u * k]) |
++                   (static_cast<std::uint32_t>(lanes[2u * k + 1u]) << 16u);
++        };
++        auto set_word = [](std::uint16_t (&lanes)[8], std::size_t k, std::uint32_t w) noexcept {
++            lanes[2u * k] = static_cast<std::uint16_t>(w & 0xFFFFu);
++            lanes[2u * k + 1u] = static_cast<std::uint16_t>(w >> 16u);
++        };
++
++        for (std::size_t b = 0u; b < size; b += 64u) {
++            for (std::size_t j = 0u; j < 8u; ++j) {
++                const auto prod = static_cast<std::uint16_t>(u16_le(b + 2u * j) * mul[j]);
++                acc[j] = static_cast<std::uint16_t>(acc[j] + prod);
++            }
++            for (std::size_t k = 0u; k < 4u; ++k)
++                set_word(acc, k, get_word(acc, k) ^ u32_le(b + 16u + 4u * k));
++            for (std::size_t k = 0u; k < 4u; ++k)
++                set_word(acc, k, get_word(acc, k) + u32_le(b + 32u + 4u * k));
++            for (std::size_t j = 0u; j < 8u; ++j) {
++                const auto prod = static_cast<std::uint16_t>(u16_le(b + 48u + 2u * j) * mul[j]);
++                acc[j] = static_cast<std::uint16_t>(acc[j] ^ prod);
++            }
++            for (std::size_t j = 0u; j < 8u; ++j)
++                mul[j] = static_cast<std::uint16_t>(mul[j] + 0x2455u);
++        }
++
++        std::uint32_t words[4];
++        for (std::size_t k = 0u; k < 4u; ++k) words[k] = get_word(acc, k) + get_word(mul, k);
++        return words[0] + words[1] + words[2] + words[3];
++    }
++
++    std::uint32_t h = 0u;
++    for (std::size_t i = 0u; i + 8u <= size; i += 8u) {
++        h += u32_le(i);
++        h ^= u32_le(i + 4u);
++    }
++    return h;
++}
++
+ std::string format_texture_pack_key(const TexturePackKey &key) {
+     char text[32];
+     std::snprintf(text, sizeof(text), "%016llx%08x", static_cast<unsigned long long>(key.cache_key),
+@@ -216,7 +288,7 @@ bool compute_texture_pack_key(const GuestMemory &memory, const TextureState &tex
+         }
+         const std::uint8_t *data = memory.raw_pointer(address, size);
+         if (data == nullptr) return false;
+-        hash = data_hash(data, size, options.hash);
++        hash = data_hash(data, size, options.hash, (address & 0xFu) == 0u);
+     } else {
+         // Rows narrower than the buffer: each row is hashed on its own and the
+         // row hashes are folded together.
+@@ -225,8 +297,11 @@ bool compute_texture_pack_key(const GuestMemory &memory, const TextureState &tex
+         const std::uint32_t span = height > 0u ? (height - 1u) * stride + row_bytes : 0u;
+         const std::uint8_t *data = memory.raw_pointer(address, span);
+         if (data == nullptr) return false;
+-        for (std::uint32_t row = 0; row < height; ++row)
+-            hash = (hash * 11u) ^ data_hash(data + static_cast<std::size_t>(row) * stride, row_bytes, options.hash);
++        for (std::uint32_t row = 0; row < height; ++row) {
++            const std::size_t row_offset = static_cast<std::size_t>(row) * stride;
++            const bool row_aligned = ((address + row_offset) & 0xFu) == 0u;
++            hash = (hash * 11u) ^ data_hash(data + row_offset, row_bytes, options.hash, row_aligned);
++        }
+     }
+ 
+     // Dimension word: log2 height in bits 8-11, log2 width in bits 0-3.
+@@ -256,7 +331,7 @@ std::unique_ptr<TexturePack> TexturePack::open(const std::filesystem::path &dire
+                                                std::string &error) {
+     std::unique_ptr<TexturePack> pack = parse(directory, game_id, error);
+     if (!pack) return nullptr;
+-    const unsigned threads = std::clamp(std::thread::hardware_concurrency() / 4u, 1u, 2u);
++    const unsigned threads = std::clamp(std::thread::hardware_concurrency() / 2u, 2u, 4u);
+     for (unsigned i = 0; i < threads; ++i) pack->loaders_.emplace_back([p = pack.get()] { p->loader_main(); });
+     return pack;
+ }
+@@ -347,6 +422,7 @@ std::unique_ptr<TexturePack> TexturePack::parse(const std::filesystem::path &dir
  }
  
  TexturePack::~TexturePack() {
@@ -1328,7 +1461,7 @@ index 28628eb..de47445 100644
      {
          std::lock_guard lock(mutex_);
          stopping_ = true;
-@@ -356,6 +359,103 @@ TexturePack::~TexturePack() {
+@@ -356,6 +432,126 @@ TexturePack::~TexturePack() {
      for (std::thread &loader : loaders_) loader.join();
  }
  
@@ -1419,6 +1552,29 @@ index 28628eb..de47445 100644
 +    return ready;
 +}
 +
++bool TexturePack::wait_any_decoded(const std::vector<std::shared_ptr<Replacement>> &pending,
++                                   std::chrono::steady_clock::time_point deadline) {
++    std::unique_lock lock(mutex_);
++    const bool ready = decoded_.wait_until(lock, deadline, [&] {
++        return std::any_of(pending.begin(), pending.end(), [](const auto &image) {
++            return image->state.load(std::memory_order_acquire) != Replacement::State::Queued;
++        });
++    });
++    if (!ready && texture_pack_trace())
++        std::cout << "[texpack-warmup] batch decode timeout, pending-MiB=" << (decoded_bytes_ >> 20u)
++                  << " queued=" << queue_.size() << '\n';
++    return ready;
++}
++
++bool TexturePack::cancel_queued(Replacement &replacement) {
++    std::lock_guard lock(mutex_);
++    const auto it = std::find(queue_.begin(), queue_.end(), &replacement);
++    if (it == queue_.end()) return false;
++    queue_.erase(it);
++    replacement.state.store(Replacement::State::Unloaded, std::memory_order_release);
++    return true;
++}
++
 +void TexturePack::remember(const Replacement &replacement) {
 +    if (!scene_ || scene_images_ >= 4096 || (scenes_.size() >= 256 && !scenes_.contains(scene_))) return;
 +    auto &images = scenes_[scene_];
@@ -1432,7 +1588,20 @@ index 28628eb..de47445 100644
  bool TexturePack::load_ini(const std::filesystem::path &path, bool is_override, std::string &error) {
      std::ifstream file(path);
      if (!file) {
-@@ -535,15 +635,31 @@ std::shared_ptr<Replacement> TexturePack::find(const GuestMemory &memory, const
+@@ -386,10 +582,9 @@ bool TexturePack::load_ini(const std::filesystem::path &path, bool is_override,
+                 const std::string kind = lower(value);
+                 if (kind == "xxh64") options_.hash = TexturePackHash::Xxh64;
+                 else if (kind == "xxh32") options_.hash = TexturePackHash::Xxh32;
++                else if (kind == "quick") options_.hash = TexturePackHash::Quick;
+                 else if (!value.empty() || !is_override) {
+-                    // "quick" was the format's first hash; packs made with it
+-                    // are rare, and it is not implemented here.
+-                    error = "textures.ini: hash = " + value + " is not supported (xxh64 and xxh32 are)";
++                    error = "textures.ini: hash = " + value + " is not supported (xxh64, xxh32 and quick are)";
+                     return false;
+                 }
+                 hash_given = hash_given || !value.empty();
+@@ -535,15 +730,31 @@ std::shared_ptr<Replacement> TexturePack::find(const GuestMemory &memory, const
          if (filter != filters_.end()) replacement->filter = filter->second;
          file->second = std::move(replacement);
      }
@@ -1467,7 +1636,7 @@ index 28628eb..de47445 100644
      }
      wake_.notify_one();
  }
-@@ -559,6 +675,12 @@ void TexturePack::consumed(Replacement &replacement) {
+@@ -559,6 +770,12 @@ void TexturePack::consumed(Replacement &replacement) {
      room_.notify_all();
  }
  
@@ -1480,7 +1649,7 @@ index 28628eb..de47445 100644
  std::filesystem::path TexturePack::resolve(const std::string &name) {
      // Only the loader threads call this, one at a time under resolve_mutex_.
      if (!folded_scanned_) {
-@@ -589,6 +711,12 @@ void TexturePack::loader_main() {
+@@ -589,6 +806,12 @@ void TexturePack::loader_main() {
              queue_.pop_front();
          }
          decode(*replacement);
@@ -1494,7 +1663,7 @@ index 28628eb..de47445 100644
  }
  
 diff --git a/host/gpu/texture_pack.hpp b/host/gpu/texture_pack.hpp
-index 4d4c222..74307fc 100644
+index 4d4c222..9aa5d00 100644
 --- a/host/gpu/texture_pack.hpp
 +++ b/host/gpu/texture_pack.hpp
 @@ -4,6 +4,7 @@
@@ -1505,7 +1674,20 @@ index 4d4c222..74307fc 100644
  #include <cstdint>
  #include <deque>
  #include <filesystem>
-@@ -147,10 +148,16 @@ public:
+@@ -86,7 +87,11 @@ struct TexturePackKey {
+ // "0000000022585cbda625131a"
+ [[nodiscard]] std::string format_texture_pack_key(const TexturePackKey &key);
+ 
+-enum class TexturePackHash : std::uint8_t { Xxh32, Xxh64 };
++enum class TexturePackHash : std::uint8_t { Xxh32, Xxh64, Quick };
++
++// Clean-room implementation of the PPSSPP "quick" texture data hash.
++[[nodiscard]] std::uint32_t quick_texture_hash(const std::uint8_t *data, std::size_t size,
++                                               bool aligned_16) noexcept;
+ 
+ // What [options] says, plus the parts of the other sections that change a
+ // texture's key.
+@@ -147,10 +152,19 @@ public:
  
      // Starts decoding an Unloaded replacement on a loader thread. Only the
      // renderer's thread calls this and consumed().
@@ -1518,12 +1700,15 @@ index 4d4c222..74307fc 100644
 +    void set_scene_cache(const std::filesystem::path &root);
 +    std::vector<std::shared_ptr<Replacement>> enter_scene(std::uint64_t scene);
 +    bool wait_decoded(Replacement &replacement, std::chrono::steady_clock::time_point deadline);
++    bool wait_any_decoded(const std::vector<std::shared_ptr<Replacement>> &pending,
++                          std::chrono::steady_clock::time_point deadline);
++    bool cancel_queued(Replacement &replacement);
 +    void remember(const Replacement &replacement);
 +    void discard_decoded(Replacement &replacement);
  
      [[nodiscard]] const std::filesystem::path &directory() const noexcept { return directory_; }
      [[nodiscard]] const TexturePackOptions &options() const noexcept { return options_; }
-@@ -175,6 +182,18 @@ private:
+@@ -175,6 +189,18 @@ private:
      [[nodiscard]] std::filesystem::path resolve(const std::string &name);
      void loader_main();
      void decode(Replacement &replacement);
@@ -1542,8 +1727,22 @@ index 4d4c222..74307fc 100644
  
      std::filesystem::path directory_;
      TexturePackOptions options_;
+diff --git a/host/gpu/texture_pack_import.cpp b/host/gpu/texture_pack_import.cpp
+index b105f1c..466bad7 100644
+--- a/host/gpu/texture_pack_import.cpp
++++ b/host/gpu/texture_pack_import.cpp
+@@ -187,9 +187,6 @@ fs::path find_pack(const fs::path &chosen, const std::string &game_id, std::stri
+ }
+ 
+ std::string friendly(const std::string &error) {
+-    if (lower(error).find("hash = quick") != std::string::npos)
+-        return "The pack uses the old \"quick\" hash, which is not supported. Only packs that use xxh64 or "
+-               "xxh32 work.";
+     if (error.find("zipped") != std::string::npos)
+         return "The pack is zipped (textures.zip). Unpack it first, then choose the unpacked folder.";
+     return "textures.ini cannot be used: " + error;
 diff --git a/host/gpu/vulkan_renderer.cpp b/host/gpu/vulkan_renderer.cpp
-index 43aa31e..6c5931a 100644
+index 43aa31e..24200fb 100644
 --- a/host/gpu/vulkan_renderer.cpp
 +++ b/host/gpu/vulkan_renderer.cpp
 @@ -1,7 +1,10 @@
@@ -2037,7 +2236,7 @@ index 43aa31e..6c5931a 100644
              ++replaced_draws;
              return replaced;
          }
-@@ -3908,6 +4115,66 @@ VkDescriptorSet VulkanRenderer::Impl::texture_descriptor(const GuestMemory &memo
+@@ -3908,6 +4115,109 @@ VkDescriptorSet VulkanRenderer::Impl::texture_descriptor(const GuestMemory &memo
      return texture.descriptor;
  }
  
@@ -2052,27 +2251,70 @@ index 43aa31e..6c5931a 100644
 +    const auto images = pack->enter_scene(scene);
 +    if (images.empty()) return;
 +    const auto start = std::chrono::steady_clock::now();
-+    const auto deadline = start + std::chrono::milliseconds(500);
++    const auto deadline = start + std::chrono::milliseconds(1000);
 +    std::size_t uploaded = 0, prepared = 0;
-+    constexpr std::size_t limit = 64u * 1024u * 1024u;
-+    // Drain each request before issuing the next: speculative images must not
-+    // fill the bounded decode queue and starve actual on-screen requests.
++    constexpr std::size_t limit = 192u * 1024u * 1024u;
++    constexpr std::size_t kWarmupWindow = 8u;
++    std::vector<std::shared_ptr<Replacement>> pending;
++    pending.reserve(images.size());
 +    for (const auto &image : images) {
-+        if (std::chrono::steady_clock::now() >= deadline || uploaded >= limit) break;
-+        pack->request(*image, true);
-+        if (!pack->wait_decoded(*image, deadline)) {
-+            warmup_pending.push_back(image);
-+            break;
++        if (image->gpu != nullptr) {
++            if (replacements.descriptor(*image, *pack, frames, true)) ++prepared;
++        } else {
++            pending.push_back(image);
 +        }
-+        const auto state = image->state.load(std::memory_order_acquire);
-+        const auto bytes = state == Replacement::State::Decoded ? image->pixels.size() : 0u;
-+        if (bytes > limit - uploaded) {
++    }
++    // Keep a bounded sliding window of decodes in flight so all loader
++    // workers decode in parallel while the renderer uploads finished images,
++    // without flooding the decode queue if the deadline or budget is hit.
++    std::vector<std::shared_ptr<Replacement>> in_flight;
++    in_flight.reserve(kWarmupWindow);
++    std::size_t next = 0u;
++    bool stop_enqueuing = false;
++    while (next < pending.size() || !in_flight.empty()) {
++        while (!stop_enqueuing && next < pending.size() && in_flight.size() < kWarmupWindow) {
++            if (std::chrono::steady_clock::now() >= deadline || uploaded >= limit) {
++                stop_enqueuing = true;
++                break;
++            }
++            pack->request(*pending[next], true);
++            in_flight.push_back(pending[next]);
++            ++next;
++        }
++        if (in_flight.empty()) break;
++        bool progressed = false;
++        for (std::size_t i = 0u; i < in_flight.size();) {
++            const auto &image = in_flight[i];
++            const auto state = image->state.load(std::memory_order_acquire);
++            if (state == Replacement::State::Queued) {
++                ++i;
++                continue;
++            }
++            progressed = true;
++            if (state == Replacement::State::Decoded) {
++                const std::size_t bytes = image->pixels.size();
++                if (bytes > limit - uploaded) {
++                    pack->discard_decoded(*image);
++                    stop_enqueuing = true;
++                } else if (replacements.descriptor(*image, *pack, frames, true)) {
++                    uploaded += bytes;
++                    ++prepared;
++                }
++            } else if (state == Replacement::State::Resident) {
++                if (replacements.descriptor(*image, *pack, frames, true)) ++prepared;
++            }
++            in_flight.erase(in_flight.begin() + static_cast<std::ptrdiff_t>(i));
++        }
++        if (!progressed) {
++            if (stop_enqueuing || !pack->wait_any_decoded(in_flight, deadline)) break;
++        }
++    }
++    for (const auto &image : in_flight) {
++        if (pack->cancel_queued(*image)) continue;
++        if (image->state.load(std::memory_order_acquire) == Replacement::State::Decoded) {
 +            pack->discard_decoded(*image);
-+            break;
-+        }
-+        if (replacements.descriptor(*image, *pack, frames, true)) {
-+            uploaded += bytes;
-+            ++prepared;
++        } else if (image->state.load(std::memory_order_acquire) == Replacement::State::Queued) {
++            warmup_pending.push_back(image);
 +        }
 +    }
 +    std::cout << "[texpack-warmup] scene=" << scene << " prepared=" << prepared << '/' << images.size()
@@ -2104,7 +2346,7 @@ index 43aa31e..6c5931a 100644
  void VulkanRenderer::Impl::apply_texture_pack() {
      const bool wanted = pack_wanted && !pack_held;
      if (pack_applied == wanted && !pack_reload) return;
-@@ -3928,8 +4195,55 @@ void VulkanRenderer::Impl::apply_texture_pack() {
+@@ -3928,8 +4238,55 @@ void VulkanRenderer::Impl::apply_texture_pack() {
      ++textures_erased;
      list_texture_keys.clear();
      last_texture = nullptr;
@@ -2160,7 +2402,7 @@ index 43aa31e..6c5931a 100644
      if (!wanted) {
          pack_status = pack_held ? "Updating" : "Off";
          return;
-@@ -3951,6 +4265,8 @@ void VulkanRenderer::Impl::apply_texture_pack() {
+@@ -3951,6 +4308,8 @@ void VulkanRenderer::Impl::apply_texture_pack() {
          return;
      }
      pack_status = std::to_string(pack->entry_count()) + " textures";
@@ -2169,7 +2411,7 @@ index 43aa31e..6c5931a 100644
      std::cout << "[texpack] " << pack->entry_count() << " textures from " << folder.string() << "\n";
  }
  
-@@ -4685,8 +5001,29 @@ bool VulkanRenderer::pump_events() {
+@@ -4685,8 +5044,29 @@ bool VulkanRenderer::pump_events() {
          if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button < 32u)
              impl_->mouse_buttons &= ~(1u << event.button.button);
          if (impl_->event_hook && impl_->event_hook(event)) continue;
@@ -2199,7 +2441,7 @@ index 43aa31e..6c5931a 100644
      }
      // Only sample while the window has focus: a key still down when focus is
      // lost stays down in SDL's snapshot, which the guest sees as a held
-@@ -4710,6 +5047,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4710,6 +5090,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      Impl *const impl_ = this;
      // While a menu or the on-screen keyboard is open, nothing reaches the game.
      if (!impl_->game_input) {
@@ -2207,7 +2449,7 @@ index 43aa31e..6c5931a 100644
          impl_->pad = PadState{};
          return;
      }
-@@ -4731,10 +5069,11 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4731,10 +5112,11 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      int analog_y = typed.stick_y;
      // Camera keys push the second stick fully, as a right stick would: in
      // the D-pad mode they press the D-pad instead, and with it off, nothing.
@@ -2221,7 +2463,7 @@ index 43aa31e..6c5931a 100644
          if (typed.camera_x < 0) pad.buttons |= 0x0080u;
          if (typed.camera_x > 0) pad.buttons |= 0x0020u;
          if (typed.camera_y < 0) pad.buttons |= 0x0010u;
-@@ -4742,7 +5081,8 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4742,7 +5124,8 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      }
  
      // The gamepad adds to the same bits and offsets, so both sources are live.
@@ -2231,7 +2473,7 @@ index 43aa31e..6c5931a 100644
      // So do the on-screen controls.
      if (impl_->touch_visible) {
          pad.buttons |= impl_->touch.buttons();
-@@ -4772,6 +5112,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
+@@ -4772,6 +5155,7 @@ void VulkanRenderer::Impl::sample_pad(bool focused) {
      }
      impl_->suppressed_buttons &= pad.buttons;
      pad.buttons &= ~impl_->suppressed_buttons;
@@ -2239,7 +2481,7 @@ index 43aa31e..6c5931a 100644
      if (pad_tuning().trace && (pad.buttons != impl_->pad.buttons || pad.analog_x != impl_->pad.analog_x ||
                                 pad.analog_y != impl_->pad.analog_y || pad.right_x != impl_->pad.right_x ||
                                 pad.right_y != impl_->pad.right_y)) {
-@@ -4825,7 +5166,7 @@ void VulkanRenderer::set_event_hook(std::function<bool(const SDL_Event &)> hook)
+@@ -4825,7 +5209,7 @@ void VulkanRenderer::set_event_hook(std::function<bool(const SDL_Event &)> hook)
  void VulkanRenderer::set_game_input(bool enabled) {
      if (!impl_) return;
      if (enabled && !impl_->game_input) impl_->suppress_held = true;
@@ -2248,7 +2490,7 @@ index 43aa31e..6c5931a 100644
      impl_->game_input = enabled;
  }
  
-@@ -5025,7 +5366,37 @@ void VulkanRenderer::set_fullscreen(bool fullscreen) {
+@@ -5025,7 +5409,37 @@ void VulkanRenderer::set_fullscreen(bool fullscreen) {
  #if defined(__ANDROID__)
      fullscreen = true;
  #endif
@@ -2287,7 +2529,7 @@ index 43aa31e..6c5931a 100644
      impl_->swapchain_dirty = true;
  }
  
-@@ -5080,6 +5451,13 @@ void VulkanRenderer::set_texture_pack(bool enabled) {
+@@ -5080,6 +5494,13 @@ void VulkanRenderer::set_texture_pack(bool enabled) {
      if (impl_) impl_->pack_wanted = enabled;
  }
  
@@ -2301,7 +2543,7 @@ index 43aa31e..6c5931a 100644
  std::string VulkanRenderer::texture_pack_status() const {
      if (!impl_) return {};
      const Impl &impl = *impl_;
-@@ -5090,6 +5468,10 @@ std::string VulkanRenderer::texture_pack_status() const {
+@@ -5090,6 +5511,10 @@ std::string VulkanRenderer::texture_pack_status() const {
             std::to_string(impl.replacements.resident_bytes() >> 20u) + " MB)";
  }
  
@@ -2312,7 +2554,7 @@ index 43aa31e..6c5931a 100644
  void VulkanRenderer::reload_texture_pack() {
      if (impl_) impl_->pack_reload = true;
  }
-@@ -5196,7 +5578,13 @@ bool VulkanRenderer::initialize_ui(std::string &error) {
+@@ -5196,7 +5621,13 @@ bool VulkanRenderer::initialize_ui(std::string &error) {
      info.Device = impl.device;
      info.QueueFamily = impl.queue_family;
      info.Queue = impl.queue;
@@ -2327,7 +2569,7 @@ index 43aa31e..6c5931a 100644
      info.MinImageCount = impl.swapchain_min_images;
      // ImGui keeps this many vertex and index buffers and writes the next one
      // for each draw of the interface. Two frames in flight and two presents
-@@ -5270,6 +5658,13 @@ void VulkanRenderer::begin_frame() {
+@@ -5270,6 +5701,13 @@ void VulkanRenderer::begin_frame() {
      impl.collect_writeback(impl.slot, false);
      impl.report_pipelines(false);
      impl.apply_texture_pack();
@@ -2341,7 +2583,7 @@ index 43aa31e..6c5931a 100644
      impl.replacements.begin_frame(impl.frames);
      if (texture_pack_trace() && impl.pack && impl.frames % 60u == 0u) {
          std::cout << "[texpack] frame " << impl.frames << ": " << impl.replaced_draws << " draws replaced in 60 frames, "
-@@ -5405,6 +5800,7 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
+@@ -5405,6 +5843,7 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
  }
  
  bool VulkanRenderer::gpu_decode() const {
@@ -2349,7 +2591,7 @@ index 43aa31e..6c5931a 100644
      if (!impl_ || !impl_->ready || !impl_->gpu_decode_available) return false;
      // Off unless <prefix>_GPU_DECODE=1 asks for it: on the Steam Deck (radv)
      // the raw vertex path hung the GPU (ring gfx timeout) at the character
-@@ -5435,8 +5831,18 @@ void VulkanRenderer::begin_display_list() {
+@@ -5435,8 +5874,18 @@ void VulkanRenderer::begin_display_list() {
  void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
      Impl &impl = *impl_;
      if (!impl.ready) return;
@@ -2368,7 +2610,7 @@ index 43aa31e..6c5931a 100644
      // Presents between flips fall due while the game draws, too: a busy
      // frame spends most of its time in here.
      if (impl.cycle_active && (++impl.draws_since_poll & 15u) == 0u)
-@@ -5742,6 +6148,20 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
+@@ -5742,6 +6191,20 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
          ++impl.frame_through_draws;
      } else {
          ++impl.frame_transformed_draws;
@@ -2389,7 +2631,21 @@ index 43aa31e..6c5931a 100644
          // Only <prefix>_TRACE_3D reads it: a map insert per draw otherwise.
          if (trace3d) ++impl.frame_transformed_targets[call.target.color_address];
          if (watch_camera) {
-@@ -6673,14 +7093,14 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
+@@ -6034,7 +6497,12 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
+             ((call.blend.fixed_source + call.blend.fixed_destination) & 0x00FFFFFFu) == 0x00FFFFFFu)
+             key.destination_factor = kFactorInverseConstant;
+         key.equation = call.blend.equation;
+-        key.depth_test = call.depth.test_enabled && !call.through;
++        // The GE's depth test and depth writes still run in through mode
++        // (GU_TRANSFORM_2D): games clear sub-regions of the depth buffer with
++        // a through sprite under ZTE=1, ZTEST=ALWAYS and ZMSK=0, without
++        // CLEARMODE. <prefix>_NO_THROUGH_DEPTH restores the old behaviour.
++        static const bool no_through_depth = portablekit::env("NO_THROUGH_DEPTH") != nullptr;
++        key.depth_test = call.depth.test_enabled && (!call.through || !no_through_depth);
+         key.depth_write = call.depth.write_enabled;
+         key.depth_function = call.depth.function;
+         key.cull = call.culling_enabled && !call.through && call.primitive != PrimitiveType::Sprites;
+@@ -6673,14 +7141,14 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
          return text != nullptr && (std::strcmp(text, "frames") == 0 || std::strcmp(text, "presents") == 0);
      }();
      if (trace_frames) {
@@ -2406,7 +2662,7 @@ index 43aa31e..6c5931a 100644
                      "shared, up to %.0f units, kept up to %.0f)%s%s%s\n",
                      static_cast<unsigned long long>(frames), matching.eligible_older, matching.eligible_newer,
                      matching.matched, static_cast<double>(matching.camera_angle_degrees),
-@@ -6688,7 +7108,7 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
+@@ -6688,7 +7156,7 @@ void VulkanRenderer::Impl::finish_interpolated_frame(VkImage source, std::uint32
                      static_cast<double>(matching.max_rejected_motion), static_cast<double>(matching.max_own_motion),
                      matching.continued ? " (continued)" : "",
                      matching.cut != nullptr ? " cut: " : "", matching.cut != nullptr ? matching.cut : "");
@@ -2415,7 +2671,7 @@ index 43aa31e..6c5931a 100644
      }
  }
  
-@@ -6834,7 +7254,7 @@ bool VulkanRenderer::Impl::present_between(const pacing::PresentClock::Present &
+@@ -6834,7 +7302,7 @@ bool VulkanRenderer::Impl::present_between(const pacing::PresentClock::Present &
          return text != nullptr && std::strcmp(text, "presents") == 0;
      }();
      if (trace_presents)
@@ -2424,7 +2680,7 @@ index 43aa31e..6c5931a 100644
                      static_cast<double>(present.time_us - newer_frame.moment_us) / 1000.0,
                      static_cast<double>(present.t),
                      blended ? "blended" : image == newer_image.color ? "newer" : "older",
-@@ -7114,7 +7534,7 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7114,7 +7582,7 @@ void VulkanRenderer::Impl::report_interpolation() {
      if (trace_interpolation) {
          std::string cuts;
          for (const auto &[reason, count] : stats.cuts) cuts += ", " + reason + " " + std::to_string(count);
@@ -2433,7 +2689,7 @@ index 43aa31e..6c5931a 100644
                      "%.2f deg %.2f units, %u continued; cuts %s; presents %u, %u blended (%.2f ms each, %.2f "
                      "recording %.0f draw calls, gpu %.2f ms), %u plain (%.2f ms each), %u skipped, late up to %.1f "
                      "ms; delay %.1f ms (code %.1f ms)\n",
-@@ -7132,17 +7552,17 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7132,17 +7600,17 @@ void VulkanRenderer::Impl::report_interpolation() {
                      plain != 0u ? ms(stats.plain_time) / plain : 0.0, stats.skipped, ms(stats.max_late),
                      static_cast<double>(present_clock.delay_us()) / 1000.0,
                      static_cast<double>(present_clock.work_us()) / 1000.0);
@@ -2454,7 +2710,7 @@ index 43aa31e..6c5931a 100644
      }
      const perf::Summary &summary = perf::last_second();
      if (summary.valid && summary.second != governor_second) {
-@@ -7156,13 +7576,15 @@ void VulkanRenderer::Impl::report_interpolation() {
+@@ -7156,13 +7624,15 @@ void VulkanRenderer::Impl::report_interpolation() {
          second.presents = stats.presents;
          second.skipped = stats.skipped + stats.over_budget;
          second.blocked = stats.blocked;
@@ -2472,7 +2728,7 @@ index 43aa31e..6c5931a 100644
          }
          perf::set_frame_rate_info(governor.rate(), governor.requested());
      }
-@@ -7331,6 +7753,7 @@ bool VulkanRenderer::present(std::uint32_t display_address,
+@@ -7331,6 +7801,7 @@ bool VulkanRenderer::present(std::uint32_t display_address,
          }
      }
      impl.frame_views.clear();
@@ -2480,7 +2736,7 @@ index 43aa31e..6c5931a 100644
      impl.frame_through_draws = 0u;
      impl.frame_transformed_draws = 0u;
      impl.frame_transformed_vertices = 0u;
-@@ -7486,8 +7909,19 @@ void VulkanRenderer::set_fast_forward(bool on) {
+@@ -7486,8 +7957,19 @@ void VulkanRenderer::set_fast_forward(bool on) {
      impl_->fast_forward_shown = {};
  }
  
@@ -2501,7 +2757,7 @@ index 43aa31e..6c5931a 100644
      // the frames' moments start over when it resumes.
      impl_->present_clock.reset();
 diff --git a/host/gpu/vulkan_renderer.hpp b/host/gpu/vulkan_renderer.hpp
-index d9e1803..d3435bb 100644
+index d9e1803..55a26e2 100644
 --- a/host/gpu/vulkan_renderer.hpp
 +++ b/host/gpu/vulkan_renderer.hpp
 @@ -80,6 +80,13 @@ struct RendererConfig {
@@ -2564,7 +2820,7 @@ index d9e1803..d3435bb 100644
      std::unique_ptr<Impl> impl_;
  };
 diff --git a/host/hle/hle_media.cpp b/host/hle/hle_media.cpp
-index 3b3727d..db1de7c 100644
+index 3b3727d..f3dcb9e 100644
 --- a/host/hle/hle_media.cpp
 +++ b/host/hle/hle_media.cpp
 @@ -285,10 +285,13 @@ void present_frame(Runtime &rt) {
@@ -2593,7 +2849,7 @@ index 3b3727d..db1de7c 100644
      });
      hle.add("sceSasCore", "__sceSasSetPitch", [](Runtime &, AllegrexContext &ctx) {
 diff --git a/host/hle/hle_savedata.cpp b/host/hle/hle_savedata.cpp
-index 348b854..2ccde10 100644
+index 348b854..3a45c7c 100644
 --- a/host/hle/hle_savedata.cpp
 +++ b/host/hle/hle_savedata.cpp
 @@ -4,9 +4,9 @@
@@ -2969,7 +3225,7 @@ index 348b854..2ccde10 100644
          kernel().finish(ctx, 0u);
      });
 diff --git a/host/hle/hle_sysmem.cpp b/host/hle/hle_sysmem.cpp
-index 6fe5a1e..aa90b6c 100644
+index 6fe5a1e..66a724e 100644
 --- a/host/hle/hle_sysmem.cpp
 +++ b/host/hle/hle_sysmem.cpp
 @@ -89,6 +89,9 @@ void register_sysmem(HleRegistrar &hle) {
@@ -2983,7 +3239,7 @@ index 6fe5a1e..aa90b6c 100644
      // MHP2G call it with 0x03070010, SDK 3.70.
      hle.add("SysMemUserForUser", "sceKernelSetCompiledSdkVersion370", success);
 diff --git a/host/hle/hle_utility.cpp b/host/hle/hle_utility.cpp
-index 74e3b60..2f1f0f4 100644
+index 74e3b60..e89ec20 100644
 --- a/host/hle/hle_utility.cpp
 +++ b/host/hle/hle_utility.cpp
 @@ -1,14 +1,16 @@
@@ -3223,7 +3479,7 @@ index 74e3b60..2f1f0f4 100644
      });
  }
 diff --git a/host/hle/utility_dialog.hpp b/host/hle/utility_dialog.hpp
-index 9360c1a..422bfda 100644
+index 9360c1a..44a2830 100644
 --- a/host/hle/utility_dialog.hpp
 +++ b/host/hle/utility_dialog.hpp
 @@ -8,7 +8,8 @@
@@ -3278,7 +3534,7 @@ index 9360c1a..422bfda 100644
  
  } // namespace portablekit
 diff --git a/host/input/bindings.cpp b/host/input/bindings.cpp
-index e23565d..cb88562 100644
+index e23565d..8efd53b 100644
 --- a/host/input/bindings.cpp
 +++ b/host/input/bindings.cpp
 @@ -54,6 +54,7 @@ constexpr ActionInfo kInfo[kActions] = {
@@ -3543,7 +3799,7 @@ index e23565d..cb88562 100644
  }
  
 diff --git a/host/input/bindings.hpp b/host/input/bindings.hpp
-index 5c18176..a0f33e3 100644
+index 5c18176..80c9d23 100644
 --- a/host/input/bindings.hpp
 +++ b/host/input/bindings.hpp
 @@ -4,6 +4,7 @@
@@ -3618,7 +3874,7 @@ index 5c18176..a0f33e3 100644
  [[nodiscard]] PadInput read(const Bindings &bindings, const std::function<bool(Binding)> &held);
  
 diff --git a/host/install/front_end.cpp b/host/install/front_end.cpp
-index 160b5d4..5a74e36 100644
+index 160b5d4..6bf1a02 100644
 --- a/host/install/front_end.cpp
 +++ b/host/install/front_end.cpp
 @@ -30,4 +30,14 @@ bool report_problem(const std::string &title, const std::string &message, bool a
@@ -3637,7 +3893,7 @@ index 160b5d4..5a74e36 100644
 +
  } // namespace portablekit::install
 diff --git a/host/install/installer.hpp b/host/install/installer.hpp
-index 896f5ef..4bd4a81 100644
+index 896f5ef..ffe7e4d 100644
 --- a/host/install/installer.hpp
 +++ b/host/install/installer.hpp
 @@ -110,6 +110,23 @@ std::unique_ptr<InstallerUi> make_dialog_ui();
@@ -3665,148 +3921,19 @@ index 896f5ef..4bd4a81 100644
  // program starts again with --install once it has shut down.
  void request_setup_on_exit();
 diff --git a/host/install/user_data.cpp b/host/install/user_data.cpp
-index 536eeb8..a26d540 100644
+index 536eeb8..63a51d6 100644
 --- a/host/install/user_data.cpp
 +++ b/host/install/user_data.cpp
-@@ -1,126 +1,289 @@
--#include "../profile.hpp"
--#include "install/user_data.hpp"
--
--#include "psprecomp/common.hpp"
--
--#include <cstdlib>
--#include <fstream>
--#include <system_error>
--
--#if defined(PORTABLEKIT_HAS_SDL)
--#include <SDL3/SDL_filesystem.h>
--#include <SDL3/SDL_stdinc.h>
--#endif
--
--namespace portablekit::install {
--namespace {
--
--
--
--
--std::string trim(const std::string &text) {
--    const auto first = text.find_first_not_of(" \t\r\n");
--    if (first == std::string::npos) return {};
--    const auto last = text.find_last_not_of(" \t\r\n");
--    return text.substr(first, last - first + 1u);
--}
--
--#if !defined(PORTABLEKIT_HAS_SDL)
--std::filesystem::path environment_path(const char *name) {
--    const char *value = std::getenv(name);
--    return value != nullptr && *value != '\0' ? path_from_utf8(value) : std::filesystem::path{};
--}
--#endif
--
--} // namespace
--
--std::string path_to_utf8(const std::filesystem::path &path) {
--    const std::u8string text = path.u8string();
--    return {text.begin(), text.end()};
--}
--
--std::filesystem::path path_from_utf8(const std::string &text) {
--    return std::filesystem::path(std::u8string(text.begin(), text.end()));
--}
--
--std::filesystem::path user_data_directory() {
--    if (const char *dir = portablekit::env("DATA_DIR"); dir != nullptr && *dir != '\0') return path_from_utf8(dir);
--#if defined(PORTABLEKIT_HAS_SDL)
--    char *pref = SDL_GetPrefPath(portablekit::game().data_organization, portablekit::game().data_application);
--    if (pref == nullptr) throw psprecomp::Error(std::string("Cannot determine the user data directory: ") + SDL_GetError());
--    std::filesystem::path result = path_from_utf8(pref);
--    SDL_free(pref);
--    return result;
--#else
--    // The locations SDL_GetPrefPath uses, so builds with and without SDL agree.
--    std::filesystem::path base;
--#if defined(_WIN32)
--    base = environment_path("APPDATA");
--#elif defined(__APPLE__)
--    if (const auto home = environment_path("HOME"); !home.empty()) base = home / "Library" / "Application Support";
--#else
--    base = environment_path("XDG_DATA_HOME");
--    if (const auto home = environment_path("HOME"); base.empty() && !home.empty()) base = home / ".local" / "share";
--#endif
--    if (base.empty()) throw psprecomp::Error(std::string("Cannot determine the user data directory; set ") + portablekit::env_name("DATA_DIR"));
--    return base / portablekit::game().data_organization / portablekit::game().data_application;
--#endif
--}
--
--SettingsEntries read_settings_file(const std::filesystem::path &data_dir) {
--    SettingsEntries entries;
--    std::ifstream in(data_dir / kSettingsFile);
--    std::string line;
--    while (std::getline(in, line)) {
--        line = trim(line);
--        if (line.empty() || line[0] == '#') continue;
--        const auto equals = line.find('=');
--        if (equals == std::string::npos) continue;
--        const std::string key = trim(line.substr(0, equals));
--        if (!key.empty()) entries[key] = trim(line.substr(equals + 1u));
--    }
--    return entries;
--}
--
--void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries) {
--    std::filesystem::create_directories(data_dir);
--    const std::filesystem::path target = data_dir / kSettingsFile;
--    const std::filesystem::path partial = data_dir / (std::string(kSettingsFile) + ".part");
--    {
--        std::ofstream out(partial, std::ios::trunc);
--        out << "# Written by " << portablekit::game().app_name
--            << ": the installer and the in-game menu (Esc, or L3+R3 on a gamepad).\n"
--            << "# disc_image: the disc image to play from; a relative path is inside this directory.\n";
--        for (const auto &[key, value] : entries) out << key << "=" << value << "\n";
--        if (!out) throw psprecomp::Error("Cannot write " + path_to_utf8(partial));
--    }
--    std::filesystem::rename(partial, target);
--}
--
--UserSettings load_settings(const std::filesystem::path &data_dir) {
--    UserSettings settings;
--    const SettingsEntries entries = read_settings_file(data_dir);
--    if (const auto found = entries.find("disc_image"); found != entries.end() && !found->second.empty())
--        settings.disc_image = path_from_utf8(found->second);
--    return settings;
--}
--
--void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings) {
--    SettingsEntries entries = read_settings_file(data_dir);
--    entries["disc_image"] = path_to_utf8(settings.disc_image);
--    write_settings_file(data_dir, entries);
--}
--
--std::optional<Installation> find_installation(const std::filesystem::path &data_dir) {
--    std::error_code ec;
--    const std::filesystem::path executable = data_dir / kExecutableFile;
--    if (!std::filesystem::is_regular_file(executable, ec)) return std::nullopt;
--    const UserSettings settings = load_settings(data_dir);
--    Installation installation;
--    installation.executable = executable;
--    installation.disc_image = settings.disc_image.is_absolute() ? settings.disc_image : data_dir / settings.disc_image;
--    installation.image_copied = !settings.disc_image.is_absolute();
--    return installation;
--}
--
--} // namespace portablekit::install
-+#include "../profile.hpp"
-+#include "install/user_data.hpp"
-+
-+#include "psprecomp/common.hpp"
-+
-+#include <cstdlib>
-+#include <fstream>
+@@ -5,8 +5,24 @@
+ 
+ #include <cstdlib>
+ #include <fstream>
 +#include <iostream>
 +#include <iterator>
 +#include <string>
-+#include <system_error>
-+
++#include <vector>
+ #include <system_error>
+ 
 +#if defined(_WIN32)
 +#ifndef WIN32_LEAN_AND_MEAN
 +#define WIN32_LEAN_AND_MEAN
@@ -3815,33 +3942,42 @@ index 536eeb8..a26d540 100644
 +#define NOMINMAX
 +#endif
 +#include <windows.h>
++#elif defined(__linux__)
++#include <unistd.h>
 +#endif
 +
-+#if defined(PORTABLEKIT_HAS_SDL)
-+#include <SDL3/SDL_filesystem.h>
-+#include <SDL3/SDL_stdinc.h>
+ #if defined(PORTABLEKIT_HAS_SDL)
+ #include <SDL3/SDL_filesystem.h>
+ #include <SDL3/SDL_stdinc.h>
+@@ -32,19 +48,58 @@ std::filesystem::path environment_path(const char *name) {
+ }
+ #endif
+ 
+-} // namespace
+ 
+-std::string path_to_utf8(const std::filesystem::path &path) {
+-    const std::u8string text = path.u8string();
+-    return {text.begin(), text.end()};
++#if defined(__linux__)
++// Directory of the running executable, from /proc/self/exe.
++std::filesystem::path linux_executable_directory() {
++    std::vector<char> buffer(4096);
++    for (;;) {
++        const ssize_t length = ::readlink("/proc/self/exe", buffer.data(), buffer.size());
++        if (length <= 0) return {};
++        if (static_cast<std::size_t>(length) < buffer.size()) {
++            // readlink does not terminate the path; length < buffer.size() leaves room for it.
++            buffer[static_cast<std::size_t>(length)] = '\0';
++            return std::filesystem::path(buffer.data()).parent_path();
++        }
++        if (buffer.size() >= 1024u * 1024u) return {};
++        buffer.resize(buffer.size() * 2u);
++    }
+ }
 +#endif
-+
-+namespace portablekit::install {
-+namespace {
-+
-+
-+
-+
-+std::string trim(const std::string &text) {
-+    const auto first = text.find_first_not_of(" \t\r\n");
-+    if (first == std::string::npos) return {};
-+    const auto last = text.find_last_not_of(" \t\r\n");
-+    return text.substr(first, last - first + 1u);
-+}
-+
-+#if !defined(PORTABLEKIT_HAS_SDL)
-+std::filesystem::path environment_path(const char *name) {
-+    const char *value = std::getenv(name);
-+    return value != nullptr && *value != '\0' ? path_from_utf8(value) : std::filesystem::path{};
-+}
-+#endif
-+
+ 
+-std::filesystem::path path_from_utf8(const std::string &text) {
+-    return std::filesystem::path(std::u8string(text.begin(), text.end()));
 +// Portable mode: a portable.txt next to the executable keeps all user data in
 +// <exe dir>\data. Existing data elsewhere is never moved or copied.
 +std::filesystem::path portable_data_directory() {
@@ -3855,40 +3991,33 @@ index 536eeb8..a26d540 100644
 +    const std::filesystem::path data = folder / L"data";
 +    std::filesystem::create_directories(data, error);
 +    return data;
++#elif defined(__linux__)
++    const std::filesystem::path folder = linux_executable_directory();
++    if (folder.empty()) return {};
++    std::error_code error;
++    if (!std::filesystem::is_regular_file(folder / "portable.txt", error)) return {};
++    const std::filesystem::path data = folder / "data";
++    std::filesystem::create_directories(data, error);
++    return data;
 +#else
 +    return {};
 +#endif
-+}
-+
+ }
+ 
 +} // namespace
 +
 +// path_to_utf8 and path_from_utf8 are inline in user_data.hpp.
 +
-+std::filesystem::path user_data_directory() {
-+    if (const char *dir = portablekit::env("DATA_DIR"); dir != nullptr && *dir != '\0') return path_from_utf8(dir);
+ std::filesystem::path user_data_directory() {
+     if (const char *dir = portablekit::env("DATA_DIR"); dir != nullptr && *dir != '\0') return path_from_utf8(dir);
 +    if (auto portable = portable_data_directory(); !portable.empty()) return portable;
-+#if defined(PORTABLEKIT_HAS_SDL)
-+    char *pref = SDL_GetPrefPath(portablekit::game().data_organization, portablekit::game().data_application);
-+    if (pref == nullptr) throw psprecomp::Error(std::string("Cannot determine the user data directory: ") + SDL_GetError());
-+    std::filesystem::path result = path_from_utf8(pref);
-+    SDL_free(pref);
-+    return result;
-+#else
-+    // The locations SDL_GetPrefPath uses, so builds with and without SDL agree.
-+    std::filesystem::path base;
-+#if defined(_WIN32)
-+    base = environment_path("APPDATA");
-+#elif defined(__APPLE__)
-+    if (const auto home = environment_path("HOME"); !home.empty()) base = home / "Library" / "Application Support";
-+#else
-+    base = environment_path("XDG_DATA_HOME");
-+    if (const auto home = environment_path("HOME"); base.empty() && !home.empty()) base = home / ".local" / "share";
-+#endif
-+    if (base.empty()) throw psprecomp::Error(std::string("Cannot determine the user data directory; set ") + portablekit::env_name("DATA_DIR"));
-+    return base / portablekit::game().data_organization / portablekit::game().data_application;
-+#endif
-+}
-+
+ #if defined(PORTABLEKIT_HAS_SDL)
+     char *pref = SDL_GetPrefPath(portablekit::game().data_organization, portablekit::game().data_application);
+     if (pref == nullptr) throw psprecomp::Error(std::string("Cannot determine the user data directory: ") + SDL_GetError());
+@@ -67,6 +122,146 @@ std::filesystem::path user_data_directory() {
+ #endif
+ }
+ 
 +namespace {
 +namespace fs = std::filesystem;
 +
@@ -3900,6 +4029,8 @@ index 536eeb8..a26d540 100644
 +    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
 +    if (length == 0u || length >= buffer.size()) return {};
 +    return fs::path(buffer.substr(0, length)).parent_path();
++#elif defined(__linux__)
++    return linux_executable_directory();
 +#else
 +    return {};
 +#endif
@@ -4027,157 +4158,26 @@ index 536eeb8..a26d540 100644
 +    return copy_missing(old_root / relative, to);
 +}
 +
-+SettingsEntries read_settings_file(const std::filesystem::path &data_dir) {
-+    SettingsEntries entries;
-+    std::ifstream in(data_dir / kSettingsFile);
-+    std::string line;
-+    while (std::getline(in, line)) {
-+        line = trim(line);
-+        if (line.empty() || line[0] == '#') continue;
-+        const auto equals = line.find('=');
-+        if (equals == std::string::npos) continue;
-+        const std::string key = trim(line.substr(0, equals));
-+        if (!key.empty()) entries[key] = trim(line.substr(equals + 1u));
-+    }
-+    return entries;
-+}
-+
-+void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries) {
-+    std::filesystem::create_directories(data_dir);
-+    const std::filesystem::path target = data_dir / kSettingsFile;
-+    const std::filesystem::path partial = data_dir / (std::string(kSettingsFile) + ".part");
-+    {
-+        std::ofstream out(partial, std::ios::trunc);
-+        out << "# Written by " << portablekit::game().app_name
-+            << ": the installer and the in-game menu (Esc, or L3+R3 on a gamepad).\n"
-+            << "# disc_image: the disc image to play from; a relative path is inside this directory.\n";
-+        for (const auto &[key, value] : entries) out << key << "=" << value << "\n";
-+        if (!out) throw psprecomp::Error("Cannot write " + path_to_utf8(partial));
-+    }
-+    std::filesystem::rename(partial, target);
-+}
-+
-+UserSettings load_settings(const std::filesystem::path &data_dir) {
-+    UserSettings settings;
-+    const SettingsEntries entries = read_settings_file(data_dir);
-+    if (const auto found = entries.find("disc_image"); found != entries.end() && !found->second.empty())
-+        settings.disc_image = path_from_utf8(found->second);
-+    return settings;
-+}
-+
-+void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings) {
-+    SettingsEntries entries = read_settings_file(data_dir);
-+    entries["disc_image"] = path_to_utf8(settings.disc_image);
-+    write_settings_file(data_dir, entries);
-+}
-+
-+std::optional<Installation> find_installation(const std::filesystem::path &data_dir) {
-+    std::error_code ec;
-+    const std::filesystem::path executable = data_dir / kExecutableFile;
-+    if (!std::filesystem::is_regular_file(executable, ec)) return std::nullopt;
-+    const UserSettings settings = load_settings(data_dir);
-+    Installation installation;
-+    installation.executable = executable;
-+    installation.disc_image = settings.disc_image.is_absolute() ? settings.disc_image : data_dir / settings.disc_image;
-+    installation.image_copied = !settings.disc_image.is_absolute();
-+    return installation;
-+}
-+
-+} // namespace portablekit::install
+ SettingsEntries read_settings_file(const std::filesystem::path &data_dir) {
+     SettingsEntries entries;
+     std::ifstream in(data_dir / kSettingsFile);
 diff --git a/host/install/user_data.hpp b/host/install/user_data.hpp
 index 5d2eb39..41f1389 100644
 --- a/host/install/user_data.hpp
 +++ b/host/install/user_data.hpp
-@@ -1,61 +1,94 @@
--#pragma once
--
--#include <filesystem>
--#include <map>
--#include <optional>
--#include <string>
--
--namespace portablekit::install {
--
--// The per-user data directory holds what the installer sets up:
--//
--//   EBOOT.ELF      the executable prepared from the player's disc image
--//   disc.iso       the copied disc image (absent when the image is used in place)
--//   settings.ini   where the disc image is, and the player's settings
--//
+@@ -13,7 +13,7 @@ namespace portablekit::install {
+ //   disc.iso       the copied disc image (absent when the image is used in place)
+ //   settings.ini   where the disc image is, and the player's settings
+ //
 -// Save data is not here yet: ms0 stays where the host has always kept it.
--inline constexpr const char *kExecutableFile = "EBOOT.ELF";
--inline constexpr const char *kCopiedImageFile = "disc.iso";
--// Android: asks the next start to run the setup, as --install does elsewhere.
--inline constexpr const char *kSetupMarkerFile = "setup-requested";
--inline constexpr const char *kSettingsFile = "settings.ini";
--
--// <prefix>_DATA_DIR when set, otherwise SDL_GetPrefPath() with the names the
--// profile gives (data_organization, data_application)
--// (or the same location computed by hand in a build without SDL). SDL creates
--// the directory if it does not exist yet.
--[[nodiscard]] std::filesystem::path user_data_directory();
--
--// Every key=value line of settings.ini. The installer owns disc_image; the
--// player's settings (host/settings) keep their keys next to it, and writing
--// one never drops the others.
--using SettingsEntries = std::map<std::string, std::string>;
--
--[[nodiscard]] SettingsEntries read_settings_file(const std::filesystem::path &data_dir);
--// Replaces settings.ini with `entries`, creating data_dir if needed.
--void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries);
--
--struct UserSettings {
--    // Disc image to read. Relative paths are relative to the data directory.
--    std::filesystem::path disc_image = kCopiedImageFile;
--};
--
--[[nodiscard]] UserSettings load_settings(const std::filesystem::path &data_dir);
--void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings);
--
--struct Installation {
--    std::filesystem::path executable;
--    std::filesystem::path disc_image; // absolute
--    bool image_copied{};              // disc image lives in the data directory
--};
--
--// The installation in data_dir, if the installer has completed there. The disc
--// image is not checked for existence: callers report a missing image.
--[[nodiscard]] std::optional<Installation> find_installation(const std::filesystem::path &data_dir);
--
--// UTF-8 conversions for paths shown in dialogs, stored in settings or received
--// from SDL.
--[[nodiscard]] std::string path_to_utf8(const std::filesystem::path &path);
--[[nodiscard]] std::filesystem::path path_from_utf8(const std::string &text);
--
--} // namespace portablekit::install
-+#pragma once
-+
-+#include <filesystem>
-+#include <map>
-+#include <optional>
-+#include <string>
-+
-+namespace portablekit::install {
-+
-+// The per-user data directory holds what the installer sets up:
-+//
-+//   EBOOT.ELF      the executable prepared from the player's disc image
-+//   disc.iso       the copied disc image (absent when the image is used in place)
-+//   settings.ini   where the disc image is, and the player's settings
-+//
 +// Save data (ms0 and what belongs to it) lives in save_data_directory(), below.
-+inline constexpr const char *kExecutableFile = "EBOOT.ELF";
-+inline constexpr const char *kCopiedImageFile = "disc.iso";
-+// Android: asks the next start to run the setup, as --install does elsewhere.
-+inline constexpr const char *kSetupMarkerFile = "setup-requested";
-+inline constexpr const char *kSettingsFile = "settings.ini";
-+
-+// <prefix>_DATA_DIR when set, otherwise SDL_GetPrefPath() with the names the
-+// profile gives (data_organization, data_application)
-+// (or the same location computed by hand in a build without SDL). SDL creates
-+// the directory if it does not exist yet.
-+[[nodiscard]] std::filesystem::path user_data_directory();
-+
+ inline constexpr const char *kExecutableFile = "EBOOT.ELF";
+ inline constexpr const char *kCopiedImageFile = "disc.iso";
+ // Android: asks the next start to run the setup, as --install does elsewhere.
+@@ -26,6 +26,32 @@ inline constexpr const char *kSettingsFile = "settings.ini";
+ // the directory if it does not exist yet.
+ [[nodiscard]] std::filesystem::path user_data_directory();
+ 
 +// Where saves live. By default <exe dir>\Saves (created on first use), so they
 +// stay with the game instead of going to the per-user data directory on C:.
 +// ms0 is <root>/ms0; the save previews, the backups and the transfer folders
@@ -4204,35 +4204,15 @@ index 5d2eb39..41f1389 100644
 +// Returns false only if the copy failed. A no-op when the root is the old location.
 +bool copy_legacy_to_save_data(const std::filesystem::path &relative);
 +
-+// Every key=value line of settings.ini. The installer owns disc_image; the
-+// player's settings (host/settings) keep their keys next to it, and writing
-+// one never drops the others.
-+using SettingsEntries = std::map<std::string, std::string>;
-+
-+[[nodiscard]] SettingsEntries read_settings_file(const std::filesystem::path &data_dir);
-+// Replaces settings.ini with `entries`, creating data_dir if needed.
-+void write_settings_file(const std::filesystem::path &data_dir, const SettingsEntries &entries);
-+
-+struct UserSettings {
-+    // Disc image to read. Relative paths are relative to the data directory.
-+    std::filesystem::path disc_image = kCopiedImageFile;
-+};
-+
-+[[nodiscard]] UserSettings load_settings(const std::filesystem::path &data_dir);
-+void save_settings(const std::filesystem::path &data_dir, const UserSettings &settings);
-+
-+struct Installation {
-+    std::filesystem::path executable;
-+    std::filesystem::path disc_image; // absolute
-+    bool image_copied{};              // disc image lives in the data directory
-+};
-+
-+// The installation in data_dir, if the installer has completed there. The disc
-+// image is not checked for existence: callers report a missing image.
-+[[nodiscard]] std::optional<Installation> find_installation(const std::filesystem::path &data_dir);
-+
-+// UTF-8 conversions for paths shown in dialogs, stored in settings or received
-+// from SDL.
+ // Every key=value line of settings.ini. The installer owns disc_image; the
+ // player's settings (host/settings) keep their keys next to it, and writing
+ // one never drops the others.
+@@ -55,7 +81,14 @@ struct Installation {
+ 
+ // UTF-8 conversions for paths shown in dialogs, stored in settings or received
+ // from SDL.
+-[[nodiscard]] std::string path_to_utf8(const std::filesystem::path &path);
+-[[nodiscard]] std::filesystem::path path_from_utf8(const std::string &text);
 +// Defined here (inline) so the standalone save editor, which does not link
 +// user_data.cpp, can use path_to_utf8 too.
 +[[nodiscard]] inline std::string path_to_utf8(const std::filesystem::path &path) {
@@ -4242,10 +4222,51 @@ index 5d2eb39..41f1389 100644
 +[[nodiscard]] inline std::filesystem::path path_from_utf8(const std::string &text) {
 +    return std::filesystem::path(std::u8string(text.begin(), text.end()));
 +}
+ 
+ } // namespace portablekit::install
+diff --git a/host/kernel/fast_loading.cpp b/host/kernel/fast_loading.cpp
+index fa659a6..7c2a621 100644
+--- a/host/kernel/fast_loading.cpp
++++ b/host/kernel/fast_loading.cpp
+@@ -97,4 +97,8 @@ void update() {
+ 
+ bool active() { return state().detector.fast(); }
+ 
++bool loading() {
++    return state().detector.loading(kernel().now_us());
++}
 +
-+} // namespace portablekit::install
+ } // namespace portablekit::fast_loading
+diff --git a/host/kernel/fast_loading.hpp b/host/kernel/fast_loading.hpp
+index 7b1dbad..978521d 100644
+--- a/host/kernel/fast_loading.hpp
++++ b/host/kernel/fast_loading.hpp
+@@ -64,6 +64,14 @@ public:
+     bool update(std::uint64_t now_us, const Guards &guards);
+ 
+     [[nodiscard]] bool fast() const noexcept { return fast_; }
++    // A load, fast or not: the game read the disc within kReadWindowUs of
++    // `now_us` and has been silent for kQuietUs. Music streamed from the disc
++    // during play is not a load.
++    [[nodiscard]] bool loading(std::uint64_t now_us) const noexcept {
++        if (fast_) return true;
++        if (!read_seen_ || now_us - last_read_us_ > kReadWindowUs) return false;
++        return !sound_seen_ || now_us - last_sound_us_ >= kQuietUs;
++    }
+     // Why the last update or audio call left it off; None while fast.
+     [[nodiscard]] Reason reason() const noexcept { return reason_; }
+ 
+@@ -87,5 +95,8 @@ void note_buttons(bool held);
+ void update();
+ // Whether emulated time runs ahead of real time at the moment.
+ [[nodiscard]] bool active();
++// Whether the game is loading, fast or not (Detector::loading): a silent
++// load held to real time by a button or the menu still counts.
++[[nodiscard]] bool loading();
+ 
+ } // namespace portablekit::fast_loading
 diff --git a/host/main.cpp b/host/main.cpp
-index ebeb54d..ec5edbf 100644
+index ebeb54d..1cb4db9 100644
 --- a/host/main.cpp
 +++ b/host/main.cpp
 @@ -12,6 +12,7 @@
@@ -4503,7 +4524,7 @@ index ebeb54d..ec5edbf 100644
          runtime.report_hle_histogram();
          portablekit::gpu::GeState::report_ignored_commands();
 diff --git a/host/overlays.cpp b/host/overlays.cpp
-index 67c1380..64a3a3b 100644
+index 67c1380..5ecf0e0 100644
 --- a/host/overlays.cpp
 +++ b/host/overlays.cpp
 @@ -13,6 +13,7 @@
@@ -4622,7 +4643,7 @@ index 67c1380..64a3a3b 100644
          // The slot list records where images start, not how much room each one
          // has: a big overlay such as lobby_task runs past the next slot's base,
 diff --git a/host/profile.hpp b/host/profile.hpp
-index 8ffdb28..860290d 100644
+index 8ffdb28..f8cef33 100644
 --- a/host/profile.hpp
 +++ b/host/profile.hpp
 @@ -12,28 +12,42 @@
@@ -5376,7 +5397,7 @@ index 0000000..a1d9e3f
 +
 +} // namespace portablekit::savedata::launcher_import
 diff --git a/host/save_data/save_transfer.cpp b/host/save_data/save_transfer.cpp
-index c2cc015..0cd05d7 100644
+index c2cc015..89d7a91 100644
 --- a/host/save_data/save_transfer.cpp
 +++ b/host/save_data/save_transfer.cpp
 @@ -5,6 +5,7 @@
@@ -5616,7 +5637,7 @@ index c2cc015..0cd05d7 100644
          }
          result.saved.push_back(name);
 diff --git a/host/settings/settings.cpp b/host/settings/settings.cpp
-index 8f825b6..002b997 100644
+index 8f825b6..0ab568a 100644
 --- a/host/settings/settings.cpp
 +++ b/host/settings/settings.cpp
 @@ -28,6 +28,16 @@ struct Field {
@@ -5707,7 +5728,7 @@ index 8f825b6..002b997 100644
          values.aspect = Aspect::Fill;
          values.fullscreen = true;
 diff --git a/host/settings/settings.hpp b/host/settings/settings.hpp
-index dc2d92b..09be4af 100644
+index dc2d92b..8ada434 100644
 --- a/host/settings/settings.hpp
 +++ b/host/settings/settings.hpp
 @@ -65,7 +65,10 @@ struct Settings {
@@ -5751,7 +5772,7 @@ index dc2d92b..09be4af 100644
      // Saves
      bool backup_timestamp{true};       // a backup made from the menu goes to a new folder named by its time
 diff --git a/host/ui/file_browser.cpp b/host/ui/file_browser.cpp
-index a032d5a..47d6e19 100644
+index a032d5a..af28fc3 100644
 --- a/host/ui/file_browser.cpp
 +++ b/host/ui/file_browser.cpp
 @@ -1,7 +1,9 @@
@@ -5940,7 +5961,7 @@ index a032d5a..47d6e19 100644
          ImGui::Unindent(std::round(16.0f * Layer::get().scale()));
      }
 diff --git a/host/ui/file_browser.hpp b/host/ui/file_browser.hpp
-index bd36c56..c15165d 100644
+index bd36c56..45fdab2 100644
 --- a/host/ui/file_browser.hpp
 +++ b/host/ui/file_browser.hpp
 @@ -8,7 +8,8 @@
@@ -5970,7 +5991,7 @@ index bd36c56..c15165d 100644
  
  // "1.3 GB", "532 MB", "12 KB".
 diff --git a/host/ui/font_menu.cpp b/host/ui/font_menu.cpp
-index 31110d1..9a4e6af 100644
+index 31110d1..cf6e763 100644
 --- a/host/ui/font_menu.cpp
 +++ b/host/ui/font_menu.cpp
 @@ -1,6 +1,7 @@
@@ -7077,7 +7098,7 @@ index 0000000..d412235
 +
 +} // namespace portablekit::ui::host_text
 diff --git a/host/ui/input_script.cpp b/host/ui/input_script.cpp
-index b43d0c4..ae23667 100644
+index b43d0c4..e672237 100644
 --- a/host/ui/input_script.cpp
 +++ b/host/ui/input_script.cpp
 @@ -4,6 +4,7 @@
@@ -7142,7 +7163,7 @@ index b43d0c4..ae23667 100644
 +
  } // namespace portablekit::ui::script
 diff --git a/host/ui/input_script.hpp b/host/ui/input_script.hpp
-index 2d00338..a64cf8c 100644
+index 2d00338..49c625c 100644
 --- a/host/ui/input_script.hpp
 +++ b/host/ui/input_script.hpp
 @@ -11,6 +11,8 @@
@@ -7766,7 +7787,7 @@ index 0000000..e20d634
 +
 +} // namespace portablekit::ui
 diff --git a/host/ui/layer.cpp b/host/ui/layer.cpp
-index cabfd80..8e6073e 100644
+index cabfd80..319bcac 100644
 --- a/host/ui/layer.cpp
 +++ b/host/ui/layer.cpp
 @@ -5,6 +5,7 @@
@@ -7916,7 +7937,7 @@ index cabfd80..8e6073e 100644
      io.ConfigNavSwapGamepadButtons = !confirm_south();
      if (!gamepad_armed_) gamepad_armed_ = !face_button_held();
 diff --git a/host/ui/layer.hpp b/host/ui/layer.hpp
-index 30ef180..f5b517b 100644
+index 30ef180..959890c 100644
 --- a/host/ui/layer.hpp
 +++ b/host/ui/layer.hpp
 @@ -51,14 +51,24 @@ public:
@@ -7960,7 +7981,7 @@ index 30ef180..f5b517b 100644
      std::optional<std::filesystem::path> dropped_;
  };
 diff --git a/host/ui/menu.cpp b/host/ui/menu.cpp
-index b71f547..edd3c03 100644
+index b71f547..3ae9d3a 100644
 --- a/host/ui/menu.cpp
 +++ b/host/ui/menu.cpp
 @@ -4,21 +4,24 @@
@@ -9572,7 +9593,7 @@ index 0000000..cef0f47
 +void set_menu_request_filter(bool (*filter)());
 +}
 diff --git a/host/ui/save_screen.cpp b/host/ui/save_screen.cpp
-index 57c2b04..ddcc5ce 100644
+index 57c2b04..4e058e4 100644
 --- a/host/ui/save_screen.cpp
 +++ b/host/ui/save_screen.cpp
 @@ -2,11 +2,14 @@
@@ -10516,7 +10537,7 @@ index 57c2b04..ddcc5ce 100644
 +
  } // namespace portablekit::ui
 diff --git a/host/ui/save_screen.hpp b/host/ui/save_screen.hpp
-index fba0276..728f00a 100644
+index fba0276..a608e3b 100644
 --- a/host/ui/save_screen.hpp
 +++ b/host/ui/save_screen.hpp
 @@ -4,16 +4,26 @@
@@ -10549,7 +10570,7 @@ index fba0276..728f00a 100644
  // Whether the import or export screen is open.
  [[nodiscard]] bool save_screen_open();
 diff --git a/host/ui/setup_screens.cpp b/host/ui/setup_screens.cpp
-index d440b66..46ff65f 100644
+index d440b66..4e90074 100644
 --- a/host/ui/setup_screens.cpp
 +++ b/host/ui/setup_screens.cpp
 @@ -106,7 +106,8 @@ bool SetupScreens::introduce(const fs::path &data_dir) {
@@ -11478,7 +11499,7 @@ index cc8f193..0000000
 -
 -} // namespace portablekit::ui
 diff --git a/host/ui/ui.hpp b/host/ui/ui.hpp
-index 3a9e140..82f6339 100644
+index 3a9e140..422119f 100644
 --- a/host/ui/ui.hpp
 +++ b/host/ui/ui.hpp
 @@ -11,6 +11,8 @@ class VulkanRenderer;
@@ -11508,7 +11529,7 @@ index 3a9e140..82f6339 100644
 +
  } // namespace portablekit::ui
 diff --git a/host/ui/widgets.cpp b/host/ui/widgets.cpp
-index dfd5014..22ed366 100644
+index dfd5014..e224bcd 100644
 --- a/host/ui/widgets.cpp
 +++ b/host/ui/widgets.cpp
 @@ -1,6 +1,7 @@
@@ -11653,7 +11674,7 @@ index dfd5014..22ed366 100644
          draw->AddRect({min.x - px(3.0f), min.y - px(3.0f)}, {max.x + px(3.0f), max.y + px(3.0f)},
                        colors::kAccentBright, rounding + px(3.0f), 0, px(2.0f));
 diff --git a/host/ui/widgets.hpp b/host/ui/widgets.hpp
-index a573f33..65ad0f8 100644
+index a573f33..c6a3d0f 100644
 --- a/host/ui/widgets.hpp
 +++ b/host/ui/widgets.hpp
 @@ -10,22 +10,22 @@
@@ -11761,7 +11782,7 @@ index 0000000..ee3493b
 +}
 +}
 diff --git a/tests/fast_loading_tests.cpp b/tests/fast_loading_tests.cpp
-index 81ba945..e1d2d55 100644
+index 81ba945..380ce4d 100644
 --- a/tests/fast_loading_tests.cpp
 +++ b/tests/fast_loading_tests.cpp
 @@ -98,6 +98,33 @@ void test_guards() {
@@ -11807,7 +11828,7 @@ index 81ba945..e1d2d55 100644
          std::cerr << failures << " failure(s)\n";
          return 1;
 diff --git a/tests/input_tests.cpp b/tests/input_tests.cpp
-index 230fc67..0f00a70 100644
+index 230fc67..6d12546 100644
 --- a/tests/input_tests.cpp
 +++ b/tests/input_tests.cpp
 @@ -77,6 +77,19 @@ void test_layouts() {
@@ -11831,7 +11852,7 @@ index 230fc67..0f00a70 100644
      check(slots_of(b, Action::Cross)[0] == key(44) && slots_of(b, Action::Cross)[1] == key(9),
            "a new key fills the free slot");
 diff --git a/tests/interpolation_tests.cpp b/tests/interpolation_tests.cpp
-index 674f854..1aa81b7 100644
+index 674f854..e899115 100644
 --- a/tests/interpolation_tests.cpp
 +++ b/tests/interpolation_tests.cpp
 @@ -182,11 +182,42 @@ void guards() {
@@ -11999,7 +12020,7 @@ index 674f854..1aa81b7 100644
 +    (void)next_scene.update(second_with(0.8, 0.0, 6.0, 0.4, 45.0));
 +    check(next_scene.rate() == 30.0, "and then 45 to 30");
 +    next_scene.scene_changed();
-+    for (int i = 0; i < RateGovernor::kSettleSeconds + RateGovernor::kSecondsBeforeUp; ++i)
++    for (int i = 0; i < RateGovernor::kLoadSettleSeconds + RateGovernor::kSecondsBeforeUp; ++i)
 +        (void)next_scene.update(second_with(1.0, 20.0, 2.0, 0.3, next_scene.rate()));
 +    check(next_scene.rate() == 60.0, "after a load the rate asked for is tried again at once");
 +
@@ -12016,8 +12037,20 @@ index 674f854..1aa81b7 100644
  }
  
  } // namespace
+diff --git a/tests/pgd_tests.cpp b/tests/pgd_tests.cpp
+index ed208f3..0de5490 100644
+--- a/tests/pgd_tests.cpp
++++ b/tests/pgd_tests.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "crypto/pgd.hpp"
+ 
++#include <algorithm>
+ #include <cstdio>
+ #include <map>
+ #include <string>
 diff --git a/tests/savedata_tests.cpp b/tests/savedata_tests.cpp
-index 509d4ae..4d7858e 100644
+index 509d4ae..c8859f6 100644
 --- a/tests/savedata_tests.cpp
 +++ b/tests/savedata_tests.cpp
 @@ -215,8 +215,11 @@ void test_transfer() {
@@ -12033,6 +12066,99 @@ index 509d4ae..4d7858e 100644
      }
      check(!check_save_folder(damaged, key).ok(), "a damaged data file is refused");
      // A damaged PARAM.SFO: the title changed, which its hashes cover.
+diff --git a/tests/texture_pack_tests.cpp b/tests/texture_pack_tests.cpp
+index 9f92967..cfec5b1 100644
+--- a/tests/texture_pack_tests.cpp
++++ b/tests/texture_pack_tests.cpp
+@@ -166,8 +166,12 @@ void test_hashes(const fs::path &root) {
+     quick.replace(quick.find("xxh64"), 5, "quick");
+     make_pack(root / "quick" / kGame, quick);
+     TexturePackCheck c = check_texture_pack(root / "quick", kGame);
+-    check(c.found() && !c.ok() && c.problem.find("\"quick\" hash") != std::string::npos,
+-          "hash = quick is refused with its reason");
++    check(c.ok() && c.hash == TexturePackHash::Quick, "hash = quick is accepted");
++    std::string bogus = kIni;
++    bogus.replace(bogus.find("xxh64"), 5, "bogus");
++    make_pack(root / "bogus" / kGame, bogus);
++    c = check_texture_pack(root / "bogus", kGame);
++    check(c.found() && !c.ok() && !c.problem.empty(), "an unknown hash name is refused");
+     std::string xxh32 = kIni;
+     xxh32.replace(xxh32.find("xxh64"), 5, "xxh32");
+     make_pack(root / "xxh32" / kGame, xxh32);
+@@ -178,6 +182,53 @@ void test_hashes(const fs::path &root) {
+     check(!c.ok() && !c.problem.empty(), "an ini that names no hash is refused");
+ }
+ 
++void test_quick_hash(const fs::path &root) {
++    std::uint8_t buf[256];
++    for (std::size_t i = 0u; i < sizeof(buf); ++i)
++        buf[i] = static_cast<std::uint8_t>(i * 37u + 11u);
++    check(quick_texture_hash(buf, 256u, true) == 0xE9ABE4BCu,
++          "quick_texture_hash matches 256-byte aligned vector");
++    check(quick_texture_hash(buf, 72u, true) == 0xF5F83714u,
++          "quick_texture_hash matches 72-byte non-64-multiple vector");
++    check(quick_texture_hash(buf + 8u, 64u, false) == 0xFF2F7DC0u,
++          "quick_texture_hash matches 64-byte unaligned vector");
++
++    // End-to-end import and lookup of a hash = quick texture pack.
++    psprecomp::GuestMemory memory;
++    constexpr std::uint32_t kAddress = 0x08800000u;
++    for (std::size_t i = 0u; i < sizeof(buf); ++i)
++        memory.store8(kAddress + static_cast<std::uint32_t>(i), buf[i]);
++    TextureState texture;
++    texture.enabled = true;
++    texture.address = kAddress;
++    texture.buffer_width = 16u;
++    texture.width = 16u;
++    texture.height = 4u;
++    texture.format = TextureFormat::Rgba8888;
++    TexturePackOptions options;
++    options.hash = TexturePackHash::Quick;
++    options.ignore_address = true;
++    TexturePackKey key;
++    std::uint32_t cw = 0u, ch = 0u;
++    check(compute_texture_pack_key(memory, texture, 0u, options, key, cw, ch) &&
++              key.data_hash == 0xE9ABE4BCu,
++          "compute_texture_pack_key computes quick data hash");
++    const fs::path pack_dir = root / "quick_resolve" / kGame;
++    write(pack_dir / "textures.ini",
++          "[options]\nversion = 1\nhash = quick\nignoreAddress = true\n\n[hashes]\n" +
++              format_texture_pack_key(key) + " = ui/quick.png\n");
++    write(pack_dir / "ui" / "quick.png", "png");
++    const TexturePackCheck c = check_texture_pack(root / "quick_resolve", kGame);
++    check(c.ok() && c.hash == TexturePackHash::Quick, "quick pack passes check_texture_pack");
++    std::string error;
++    auto pack = TexturePack::open(pack_dir, kGame, error);
++    check(bool(pack), "TexturePack::open accepts hash = quick");
++    if (pack) {
++        const auto found = pack->find(memory, texture, 0u);
++        check(found && found->name == "ui/quick.png", "TexturePack::find resolves quick-hashed texture");
++    }
++}
++
+ bool wait(TexturePackCopy &copy) {
+     for (int i = 0; i < 2000 && copy.state() == TexturePackCopy::State::Copying; ++i)
+         std::this_thread::sleep_for(std::chrono::milliseconds(5));
+@@ -276,7 +327,10 @@ int check_folder(const char *folder) {
+     std::printf("pack     %s\n", c.found() ? c.folder.string().c_str() : "(none)");
+     std::printf("layout   %s\n", c.layout.c_str());
+     if (!c.made_for.empty()) std::printf("made for %s\n", c.made_for.c_str());
+-    std::printf("hash     %s%s\n", c.hash == TexturePackHash::Xxh64 ? "xxh64" : "xxh32",
++    const char *hash_name = c.hash == TexturePackHash::Xxh64 ? "xxh64"
++                            : c.hash == TexturePackHash::Quick ? "quick"
++                                                               : "xxh32";
++    std::printf("hash     %s%s\n", hash_name,
+                 c.ignore_address ? ", ignoreAddress" : "");
+     std::printf("keys     %zu\n", c.keys);
+     std::printf("images   %zu\n", c.images);
+@@ -368,6 +422,7 @@ int main(int argc, char **argv) {
+     test_layouts(scratch.root);
+     test_games(scratch.root);
+     test_hashes(scratch.root);
++    test_quick_hash(scratch.root);
+     test_copy(scratch.root);
+     test_location(scratch.root);
+     test_dxt_decode();
 diff --git a/tests/vertex_decode_tests.cpp b/tests/vertex_decode_tests.cpp
 new file mode 100644
 index 0000000..83a7d32

@@ -1,3 +1,97 @@
+# Freedom Unbound — Alpha 0.1.8
+
+23 December 2026 · Windows x64 and Linux x64 (experimental) · `v0.1.8-alpha`
+
+## Linux (experimental)
+
+**The Linux version is experimental. Your feedback is wanted and appreciated!**
+
+- **First Linux x64 version.** Extract the `.zip` and start
+  `./start-freedom-unbound.sh`. It needs Vulkan graphics, an AVX-capable CPU
+  and your own USA ISO (ULUS10391).
+- **Tested so far:** only on a virtual display with software graphics. That
+  covered installing the game, creating a new character, autosave, the village,
+  and the Shop and Smithy lists.
+- **Not tested yet:** a real Linux graphics card, controllers, audio,
+  performance, quests, loading an existing save, multiplayer and the Esc menu.
+- **How to help:** open an issue at
+  https://github.com/Dudux42/FreedomUnbound/issues and include your distro, your
+  graphics card and driver, and what happened. Reports that it works help too.
+
+## HD textures
+
+- HD texture packs are prepared faster when you change areas, which reduces
+  pop-in.
+- Texture packs that use the PPSSPP **quick** hash are now supported.
+
+## Fixes
+
+- **Shop and Smithy preview:** weapon and armour models now draw in front of
+  your hunter instead of behind.
+- **Camera:** pressing **L** now lets the camera finish recentering behind your
+  hunter.
+
+## Mods
+
+- **Weapon Upgrade Tree:** a more compact layout with smaller weapon cards, and
+  a legend with aligned icons and wrapped text.
+
+## Known issues
+
+- Occasional stutters, sometimes with audio dropouts on some PCs.
+- HD texture packs can still pop in, especially on a first visit to an area.
+- LAN multiplayer (Host/Join before boot) is untested.
+- Frame interpolation can distort the background inside the hunter's house.
+- The Gathering Map hints are currently shown in English only.
+
+# Freedom Unbound — Alpha 0.1.8 (Português do Brasil)
+
+23 de dezembro de 2026 · Windows x64 e Linux x64 (experimental) · `v0.1.8-alpha`
+
+## Linux (experimental)
+
+**A versão para Linux é experimental. Queremos o seu feedback, e ele é muito bem-vindo!**
+
+- **Primeira versão para Linux x64.** Extraia o `.zip` e inicie o
+  `./start-freedom-unbound.sh`. É preciso ter vídeo compatível com Vulkan, um
+  processador com AVX e a sua própria ISO americana (ULUS10391).
+- **Testado até agora:** somente em uma tela virtual com gráficos por software.
+  O teste cobriu a instalação do jogo, a criação de um personagem, o salvamento
+  automático, a vila e as listas da Loja e da Ferraria.
+- **Ainda não testado:** uma placa de vídeo real no Linux, controles, áudio,
+  desempenho, missões, carregar um save existente, multijogador e o menu do Esc.
+- **Como ajudar:** abra uma issue em
+  https://github.com/Dudux42/FreedomUnbound/issues e informe a sua distribuição,
+  a placa de vídeo e o driver, e o que aconteceu. Avisar que funcionou também
+  ajuda.
+
+## Texturas HD
+
+- Os pacotes de texturas HD são preparados mais rápido quando você muda de área,
+  o que reduz o atraso no aparecimento das texturas.
+- Pacotes de texturas que usam o hash **quick** do PPSSPP agora são compatíveis.
+
+## Correções
+
+- **Prévia da Loja e da Ferraria:** os modelos de armas e armaduras agora aparecem
+  na frente do caçador, e não atrás.
+- **Câmera:** ao apertar **L**, a câmera agora termina de se centralizar atrás do
+  caçador.
+
+## Mods
+
+- **Árvore de Melhoria de Armas:** um layout mais compacto, com cartões de armas
+  menores e uma legenda com ícones alinhados e quebra de linha no texto.
+
+## Problemas conhecidos
+
+- Travadinhas ocasionais, às vezes com cortes de som em alguns PCs.
+- As texturas HD ainda podem aparecer com atraso, principalmente na primeira
+  visita a uma área.
+- O multijogador por LAN (Hospedar/Entrar antes de iniciar) não foi testado.
+- A interpolação de quadros pode distorcer o fundo dentro da casa do caçador.
+- As dicas do Mapa de Coleta aparecem só em inglês.
+
 # Freedom Unbound — Alpha 0.1.7
 
 18 December 2026 · Windows x64 · `v0.1.7-alpha`

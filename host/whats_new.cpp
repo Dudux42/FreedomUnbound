@@ -11,6 +11,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include "http_client.hpp"  // http::open_external (xdg-open, no shell)
 #endif
 
 #include <filesystem>
@@ -40,6 +42,12 @@ fs::path program_dir() {
     wchar_t buffer[MAX_PATH * 4];
     const DWORD n = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
     if (n > 0 && n < std::size(buffer)) return fs::path(buffer).parent_path();
+#elif defined(__linux__)
+    // Linux: the folder of the running executable; the current folder only if
+    // /proc/self/exe cannot be read.
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec && !self.empty()) return self.parent_path();
 #endif
     return fs::current_path();
 }
@@ -48,7 +56,7 @@ void open_url(const char *url) {
 #ifdef _WIN32
     ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL);
 #else
-    (void)url;
+    (void)http::open_external(url);
 #endif
 }
 

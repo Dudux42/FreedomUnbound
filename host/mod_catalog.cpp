@@ -15,6 +15,8 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+#else
+#include "http_client.hpp"
 #endif
 namespace portablekit::fu::catalog {
 namespace {
@@ -94,7 +96,30 @@ void get(std::string url,const fs::path &target,std::uint64_t limit,Progress &pr
 }
 #else
 std::string checksum(const fs::path &file, const Progress * = nullptr){return psprecomp::sha256_file(file);}
-void get(std::string,const fs::path &,std::uint64_t,Progress &){throw std::runtime_error("Mod downloads are currently supported on Windows.");}
+// Linux: libcurl through host/http_client. Same rules as the WinHTTP path:
+// HTTPS on port 443 only, at most 5 redirects followed by hand, and every hop
+// (the first address included) must be one of GitHub's hosts.
+bool github_host(const std::string &url){
+ if(url.size()>8192||url.compare(0,8,"https://")!=0)return false;
+ const auto end=url.find_first_of("/?#",8);std::string host=url.substr(8,end==std::string::npos?std::string::npos:end-8);
+ for(char &c:host)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+ if(host.ends_with(":443"))host.resize(host.size()-4);
+ return host=="github.com"||host=="raw.githubusercontent.com"||host=="release-assets.githubusercontent.com"||host=="objects.githubusercontent.com";
+}
+void get(std::string url,const fs::path &target,std::uint64_t limit,Progress &progress){
+ http::Options options;options.user_agent="FreedomUnbound-Mods";options.max_bytes=limit;
+ options.connect_timeout_seconds=10;options.stall_timeout_seconds=15;options.total_timeout_seconds=15*60;
+ options.allow_url=github_host;options.refused_message="The mod download redirected outside GitHub.";
+ options.cancelled=[&progress]{return progress.cancel.load();};
+ options.progress=[&progress](std::uint64_t received){progress.bytes=received;};
+ const auto result=http::get_file(url,target,options);
+ if(result.ok)return;
+ if(progress.cancel)throw std::runtime_error("Download cancelled.");
+ if(result.status==404)throw std::runtime_error("The mod index or ZIP is unavailable. The repository must be public.");
+ if(result.error.rfind("HTTP ",0)==0)throw std::runtime_error("GitHub returned "+result.error+". Try again later.");
+ if(result.error=="Only approved HTTPS download addresses are supported.")throw std::runtime_error("Only HTTPS downloads are supported.");
+ throw std::runtime_error(result.error);
+}
 #endif
 }
 namespace {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FreedomUnite VERSION 0.1.7 LANGUAGES CXX)
+project(FreedomUnite VERSION 0.1.8 LANGUAGES CXX)
 
 enable_testing()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -188,7 +188,30 @@ target_link_libraries(FreedomUniteNative PRIVATE mhfu_miniz)
 if(WIN32)
     target_link_libraries(FreedomUniteNative PRIVATE winhttp bcrypt)
 endif()
-set(MHFU_VERSION "0.1.7-alpha" CACHE STRING "Version shown in the launcher and used by the updater")
+
+# Linux: shared HTTPS helper (libcurl) for the mod catalogue and the updater,
+# and $ORIGIN so the packaged binary and overlay libraries find lib/ next to
+# the executable wherever the package is unpacked.
+if(UNIX AND NOT APPLE)
+    find_package(CURL REQUIRED)
+    target_sources(FreedomUniteNative PRIVATE host/http_client.cpp)
+    target_link_libraries(FreedomUniteNative PRIVATE CURL::libcurl)
+    set_target_properties(FreedomUniteNative PROPERTIES
+        BUILD_RPATH "$ORIGIN;$ORIGIN/lib"
+        INSTALL_RPATH "$ORIGIN;$ORIGIN/lib"
+        BUILD_WITH_INSTALL_RPATH TRUE)
+    file(GLOB mhfu_overlay_metadata CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/overlays/*/meta.txt")
+    foreach(mhfu_overlay_meta IN LISTS mhfu_overlay_metadata)
+        get_filename_component(mhfu_overlay_name "${mhfu_overlay_meta}" DIRECTORY)
+        get_filename_component(mhfu_overlay_name "${mhfu_overlay_name}" NAME)
+        if(TARGET "overlay_${mhfu_overlay_name}")
+            set_target_properties("overlay_${mhfu_overlay_name}" PROPERTIES
+                BUILD_RPATH "$ORIGIN;$ORIGIN/../lib"
+                INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib")
+        endif()
+    endforeach()
+endif()
+set(MHFU_VERSION "0.1.8-alpha" CACHE STRING "Version shown in the launcher and used by the updater")
 option(MHFU_TEST_DATA "Use the FreedomUnite-Test user data folder" OFF)
 target_compile_definitions(FreedomUniteNative PRIVATE MHFU_VERSION="${MHFU_VERSION}" MHFU_TEST_DATA=$<BOOL:${MHFU_TEST_DATA}>)
 
@@ -648,6 +671,11 @@ if(PSPRECOMP_BUILD_TESTS)
     target_link_libraries(mhfu_mod_catalog_tests PRIVATE psprecomp_core)
     if(WIN32)
         target_link_libraries(mhfu_mod_catalog_tests PRIVATE winhttp bcrypt)
+    endif()
+    if(UNIX AND NOT APPLE)
+        find_package(CURL REQUIRED)
+        target_sources(mhfu_mod_catalog_tests PRIVATE host/http_client.cpp)
+        target_link_libraries(mhfu_mod_catalog_tests PRIVATE CURL::libcurl)
     endif()
     add_test(NAME mhfu_mod_catalog_tests COMMAND mhfu_mod_catalog_tests)
     add_executable(mhfu_mod_overlay_tests tests/mod_overlay_tests.cpp host/mod_overlay.cpp host/damage_events.cpp)

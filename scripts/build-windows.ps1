@@ -367,12 +367,13 @@ full campaign coverage and multiplayer have not been verified.
 Native gameplay is 30 FPS. Higher renderer rates are interpolation.
 Read the bundled tester guide for acceptance coverage and known issues.
 
-Alpha 0.1.7 keeps saves in a Saves folder next to FreedomUnbound.exe instead
-of on C:. On first start it copies existing saves and Equipment Wishlist pins
-there and leaves the C: originals untouched; if the folder is not writable
-(for example under Program Files) it keeps using C: and says so on the Saves
-screen. Copy Saves out before deleting an old game folder. "Lower frame rate
-when behind" now steps down from 60 to 45 to 30 FPS and climbs back on its own.
+Alpha 0.1.8 reduces HD texture pop-in, supports PPSSPP quick-hash texture
+packs, draws Shop and Smithy previews in front of your hunter, lets L finish
+recentering the camera and tidies the Weapon Upgrade Tree layout. Known issue:
+occasional stutters.
+Saves stay in a Saves folder next to FreedomUnbound.exe, or on C: if that folder
+is not writable (for example under Program Files). Copy Saves out before
+deleting an old game folder.
 Weapon Upgrade Tree (F8 while on) and Solo Guildhall Scaling are separate
 downloads. F9 opens the in-game mod manager; F10 toggles an installed texture
 pack and does nothing without one. LAN Host/Join is available before boot.
@@ -380,6 +381,11 @@ Read RELEASE_NOTES.md, MOD_CATALOG.md, INGAME_MOD_MANAGER.md and LAN_MULTIPLAYER
 Mod packs are separate downloads, not bundled.
 Read DISCLAIMERS.md for AI-use disclosure and legal/IP information.
 '@ | Set-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
+@(
+    ''
+    'The Linux build is experimental. Feedback is appreciated!'
+    ('A vers' + [char]0x00E3 + 'o para Linux ' + [char]0x00E9 + ' experimental. Seu feedback ' + [char]0x00E9 + ' muito bem-vindo!')
+) | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
     Get-Content -LiteralPath (Join-Path $workspace 'DISCLAIMERS.md') -Raw | Add-Content -LiteralPath (Join-Path $package 'README.txt') -Encoding utf8
     if ($AlphaCandidate) {
         @'

@@ -18,15 +18,26 @@
 #include <bcrypt.h>
 #include <shlobj.h>
 #include <shellapi.h>
+#else
+#include "http_client.hpp"
+#include "psprecomp/sha256.hpp"
+#include <spawn.h>
+#include <sys/stat.h>
+#include <unistd.h>
+extern char **environ;
 #endif
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <fstream>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -209,6 +220,61 @@ fs::path work_dir() {
 }
 #endif
 
+#if !defined(_WIN32)
+// Linux: HTTPS through host/http_client (libcurl). Same limits as WinHTTP:
+// at most 5 redirects, HTTPS only.
+bool http_get_url(const std::string &url, std::string &body) {
+    http::Options options;
+    options.user_agent = "FreedomUnbound-Updater";
+    options.accept = "application/vnd.github+json, application/octet-stream";
+    options.connect_timeout_seconds = 10;
+    options.stall_timeout_seconds = 60;
+    return http::get(url, body, options).ok;
+}
+
+std::string sha256_hex(const std::string &data) {
+    return psprecomp::sha256_bytes(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t *>(data.data()), data.size()));
+}
+
+fs::path exe_dir() {
+    std::error_code ec;
+    const fs::path self = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path() : self.parent_path();
+}
+
+fs::path work_dir() {
+    fs::path base;
+    if (const char *cache = std::getenv("XDG_CACHE_HOME"); cache != nullptr && cache[0] == '/') base = cache;
+    else if (const char *home = std::getenv("HOME"); home != nullptr && home[0] == '/') base = fs::path(home) / ".cache";
+    else base = fs::temp_directory_path();
+    return base / "FreedomUnbound" / "update";
+}
+
+// Same rule as mods' safe_entry(): no root, drive, or ".." part.
+bool safe_update_entry(const std::string &n) {
+    if (n.empty() || n.front() == '/' || n.front() == '\\' || n.find(':') != std::string::npos) return false;
+    size_t start = 0;
+    for (;;) {
+        const size_t end = n.find_first_of("/\\", start);
+        if (n.substr(start, end == std::string::npos ? std::string::npos : end - start) == "..") return false;
+        if (end == std::string::npos) return true;
+        start = end + 1;
+    }
+}
+bool inside(const fs::path &root, const fs::path &p) {
+    const auto r = root.lexically_normal(), q = p.lexically_normal();
+    const auto m = std::mismatch(r.begin(), r.end(), q.begin(), q.end());
+    return m.first == r.end();
+}
+
+// Single-quotes a path for the POSIX shell helper.
+std::string shell_quote(const fs::path &p) {
+    std::string out = "'";
+    for (char c : install::path_to_utf8(p)) { if (c == '\'') out += "'\\''"; else out += c; }
+    return out + "'";
+}
+#endif
+
 // Small helpers for GitHub's JSON: the value of "key": "..." after `from`.
 std::string json_string(const std::string &json, const std::string &key, size_t from, size_t *end = nullptr) {
     const std::string needle = "\"" + key + "\"";
@@ -227,9 +293,12 @@ std::string json_string(const std::string &json, const std::string &key, size_t 
 }
 
 void check() {
-#ifdef _WIN32
     std::string body;
+#ifdef _WIN32
     if (!http_get(kHost, kReleases, body) || body.empty() || body[0] != '[') { g.state = State::Offline; return; }
+#else
+    if (!http_get_url("https://api.github.com/repos/Dudux42/FreedomUnbound/releases?per_page=10", body) || body.empty() || body[0] != '[') { g.state = State::Offline; return; }
+#endif
     // FU Controls: the notes of the release matching this build, for "What's
     // new". Kept in memory and cached in <data>\whatsnew-cache.txt for offline
     // starts.
@@ -275,10 +344,20 @@ void check() {
             size_t e = 0;
             std::string url = json_string(block, "browser_download_url", pos, &e);
             if (url.empty()) break;
+#ifdef _WIN32
             if (url.size() > 4 && url.compare(url.size() - 4, 4, ".zip") == 0 && url.find("windows-x64") != std::string::npos) zip = url;
             if (url.size() > 11 && url.compare(url.size() - 11, 11, ".zip.sha256") == 0) sha = url;
+#else
+            // Linux release asset: FreedomUnbound-<version>-linux-x64.zip and its .sha256.
+            if (url.size() > 4 && url.compare(url.size() - 4, 4, ".zip") == 0 && url.find("linux-x64") != std::string::npos) zip = url;
+            if (url.size() > 7 && url.compare(url.size() - 7, 7, ".sha256") == 0 && url.find("linux-x64") != std::string::npos) sha = url;
+#endif
             pos = e;
         }
+#ifndef _WIN32
+        // Pair the checksum with the Linux ZIP whatever order the assets are listed in.
+        if (sha != zip + ".sha256") sha.clear();
+#endif
         std::lock_guard l(g.lock);
         g.latest = tag;
         g.newer_tag = newer(parse_version(tag), parse_version(MHFU_VERSION)) ? tag : std::string();
@@ -289,9 +368,6 @@ void check() {
         }
         return;
     }
-#else
-    g.state = State::Offline;
-#endif
 }
 
 void fail(const char *why) {
@@ -381,7 +457,133 @@ void download_and_stage() {
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     g.state = State::Ready;
 #else
-    fail(ui::host_text::cstr("launcher.update.updates_need_windows"));
+    std::string zip_url, sha_url;
+    { std::lock_guard l(g.lock); zip_url = g.zip_url; sha_url = g.sha_url; }
+    std::string zip, sha;
+    if (!http_get_url(zip_url, zip) || zip.empty()) return fail(ui::host_text::cstr("launcher.update.download_failed"));
+    if (!http_get_url(sha_url, sha) || sha.size() < 64) return fail(ui::host_text::cstr("launcher.update.checksum_download_failed"));
+    std::string expected;
+    for (char c : sha.substr(0, 64)) expected += (char)std::tolower((unsigned char)c);
+    if (sha256_hex(zip) != expected) return fail(ui::host_text::cstr("launcher.update.update_failed_its_checksum"));
+
+    const fs::path install_dir = exe_dir();
+    if (install_dir.empty()) return fail(ui::host_text::cstr("launcher.update.could_not_write_the_update"));
+    std::error_code ec;
+    const fs::path work = work_dir();
+    const fs::path staging = work / "staging";
+    fs::remove_all(staging, ec);
+    fs::create_directories(staging, ec);
+
+    mz_zip_archive archive{};
+    if (!mz_zip_reader_init_mem(&archive, zip.data(), zip.size(), 0)) return fail(ui::host_text::cstr("launcher.update.update_zip_is_damaged"));
+    const mz_uint count = mz_zip_reader_get_num_files(&archive);
+    // Strip a single top-level folder if every entry shares it.
+    std::string prefix;
+    for (mz_uint i = 0; i < count; ++i) {
+        char name[1024]; mz_zip_reader_get_filename(&archive, i, name, sizeof(name));
+        std::string n(name);
+        const size_t slash = n.find('/');
+        std::string top = slash == std::string::npos ? std::string() : n.substr(0, slash + 1);
+        if (i == 0) prefix = top; else if (top != prefix) { prefix.clear(); break; }
+    }
+    bool ok = true;
+    for (mz_uint i = 0; i < count && ok; ++i) {
+        mz_zip_archive_file_stat st;
+        if (!mz_zip_reader_file_stat(&archive, i, &st)) { ok = false; break; }
+        std::string n = st.m_filename;
+        if (!prefix.empty()) n = n.substr(prefix.size());
+        if (n.empty()) continue;  // the top-level folder entry itself
+        if (!safe_update_entry(n)) { ok = false; break; }  // refuse the whole update, don't skip silently
+        const fs::path out = staging / fs::path(n);
+        if (!inside(staging, out)) { ok = false; break; }
+        if (mz_zip_reader_is_file_a_directory(&archive, i)) { fs::create_directories(out, ec); continue; }
+        fs::create_directories(out.parent_path(), ec);
+        std::FILE *f = std::fopen(out.c_str(), "wb");
+        ok = f && mz_zip_reader_extract_to_cfile(&archive, i, f, 0);
+        if (f && std::fclose(f) != 0) ok = false;
+        // miniz does not restore Unix permissions: keep the program, its
+        // libraries and the start script executable.
+        if (ok) {
+            const std::string ext = out.extension().string();
+            const bool executable = n == "FreedomUniteNative" || n == "start-freedom-unbound.sh" ||
+                                    ext == ".so" || n.rfind("lib/", 0) == 0;
+            ::chmod(out.c_str(), executable ? 0755 : 0644);
+        }
+    }
+    mz_zip_reader_end(&archive);
+    if (!ok || !fs::exists(staging / "FreedomUniteNative")) return fail(ui::host_text::cstr("launcher.update.update_zip_has_no_launcher"));
+
+    // Helper: wait for this process to exit, copy the program files over the
+    // install folder, then start the new build. User files are never replaced:
+    // Saves, mods, data, portable.txt, settings and other .ini files, the saves
+    // location, logs and bug reports stay as they are.
+    const fs::path script = work / "apply-update.sh";
+    const fs::path starter = install_dir / "start-freedom-unbound.sh";
+    {
+        std::ofstream sh(script, std::ios::binary | std::ios::trunc);
+        sh << R"SH(#!/bin/sh
+# Freedom Unbound Linux update helper. Written by the updater.
+staging=@STAGING@
+install_dir=@INSTALL@
+log=@LOG@
+pid="$1"
+n=0
+while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$n" -lt 60 ]; do
+    n=$((n + 1))
+    sleep 1
+done
+cd "$staging" || exit 1
+: > "$log"
+find . -mindepth 1 \( -path ./Saves -o -path ./mods -o -path ./data -o -path ./logs -o -path ./BugReports \) -prune -o -print | while IFS= read -r item; do
+    rel=${item#./}
+    case "$rel" in
+        portable.txt|saves-location.txt|*.ini) continue ;;
+    esac
+    if [ -d "$item" ] && [ ! -L "$item" ]; then
+        mkdir -p "$install_dir/$rel" || echo "cannot create $rel" >> "$log"
+    else
+        mkdir -p "$install_dir/$(dirname "$rel")" || continue
+        cp -p "$item" "$install_dir/$rel.new" && mv -f "$install_dir/$rel.new" "$install_dir/$rel" || echo "cannot copy $rel" >> "$log"
+    fi
+done
+cd "$install_dir" || exit 1
+if [ -x @STARTER@ ]; then
+    exec @STARTER@
+fi
+exec "$install_dir/FreedomUniteNative"
+)SH";
+        sh.close();
+        if (!sh) return fail(ui::host_text::cstr("launcher.update.could_not_write_the_update"));
+    }
+    // Fill in the quoted paths after writing the template.
+    {
+        std::ifstream in(script, std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        const std::pair<const char *, std::string> values[] = {
+            {"@STAGING@", shell_quote(staging)}, {"@INSTALL@", shell_quote(install_dir)},
+            {"@LOG@", shell_quote(work / "apply-update.log")}, {"@STARTER@", shell_quote(starter)}};
+        for (const auto &[marker, value] : values)
+            for (size_t at = text.find(marker); at != std::string::npos; at = text.find(marker, at + value.size()))
+                text.replace(at, std::strlen(marker), value);
+        std::ofstream out(script, std::ios::binary | std::ios::trunc);
+        out << text;
+        out.close();
+        if (!out) return fail(ui::host_text::cstr("launcher.update.could_not_write_the_update"));
+    }
+    ::chmod(script.c_str(), 0755);
+    const std::string script_text = install::path_to_utf8(script);
+    const std::string pid_text = std::to_string(static_cast<long long>(::getpid()));
+    char *argv[] = {const_cast<char *>("sh"), const_cast<char *>(script_text.c_str()),
+                    const_cast<char *>(pid_text.c_str()), nullptr};
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    pid_t child = 0;
+    const int spawned = posix_spawnp(&child, "sh", nullptr, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
+    if (spawned != 0) return fail(ui::host_text::cstr("launcher.update.could_not_start_the_update"));
+    g.state = State::Ready;
 #endif
 }
 
@@ -463,7 +665,7 @@ static void open_release_page(const std::string &tag) {
 #ifdef _WIN32
     ShellExecuteW(nullptr, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
-    (void)url;
+    (void)http::open_external(url);
 #endif
 }
 

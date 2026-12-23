@@ -12,12 +12,16 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#else
+#include "http_client.hpp"  // http::open_external (xdg-open, no shell)
+#include <sys/utsname.h>
 #endif
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <optional>
 #include <fstream>
@@ -97,6 +101,19 @@ fs::path logs_directory() {
     if (local) CoTaskMemFree(local);
     return base.empty() ? fs::path() : base / L"FreedomUnbound" / L"logs";
 #else
+    // Linux starter (scripts/start-freedom-unbound.sh): portable mode keeps the
+    // session logs in <exe dir>/data/logs, otherwise in
+    // $XDG_DATA_HOME/FreedomUnbound/logs or $HOME/.local/share/FreedomUnbound/logs.
+    {
+        std::error_code error;
+        const fs::path exe = fs::read_symlink("/proc/self/exe", error);
+        if (!error && !exe.empty() && fs::is_regular_file(exe.parent_path() / "portable.txt", error))
+            return install::user_data_directory() / "logs";
+    }
+    if (const char *xdg = std::getenv("XDG_DATA_HOME"); xdg != nullptr && xdg[0] == '/')
+        return fs::path(xdg) / "FreedomUnbound" / "logs";
+    if (const char *home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+        return fs::path(home) / ".local" / "share" / "FreedomUnbound" / "logs";
     return install::user_data_directory() / "logs";
 #endif
 }
@@ -114,7 +131,24 @@ std::string os_version() {
                   info.dwBuildNumber);
     return text;
 #else
-    return "non-Windows";
+    // Linux: the distribution name from /etc/os-release, plus the kernel.
+    std::string pretty;
+    {
+        std::ifstream release("/etc/os-release");
+        std::string line;
+        while (std::getline(release, line)) {
+            if (line.rfind("PRETTY_NAME=", 0) != 0) continue;
+            pretty = line.substr(12);
+            if (pretty.size() >= 2 && (pretty.front() == '"' || pretty.front() == '\'') && pretty.back() == pretty.front())
+                pretty = pretty.substr(1, pretty.size() - 2);
+            break;
+        }
+    }
+    utsname info{};
+    std::string kernel;
+    if (uname(&info) == 0) kernel = std::string(info.sysname) + " " + info.release + " " + info.machine;
+    if (pretty.empty()) return kernel.empty() ? std::string("Linux") : kernel;
+    return kernel.empty() ? pretty : pretty + " (" + kernel + ")";
 #endif
 }
 
@@ -285,7 +319,11 @@ BugReportResult create_bug_report() {
     result.zip = folder / ("FreedomUnbound-report-" + timestamp() + ".zip");
 
     mz_zip_archive zip{};
+#ifdef _WIN32
     std::FILE *zf = _wfopen(result.zip.c_str(), L"wb");
+#else
+    std::FILE *zf = std::fopen(result.zip.c_str(), "wb");
+#endif
     if (!zf || !mz_zip_writer_init_cfile(&zip, zf, 0)) {
         if (zf) std::fclose(zf);
         result.error = "Could not create " + install::path_to_utf8(result.zip);
@@ -382,6 +420,8 @@ bool show_bug_report_page() {
                 button_row(ui::host_text::cstr("launcher.report.open_discord"), {false, {}, ui::host_text::cstr("launcher.report.post_the_zip_in_the")})) {
 #ifdef _WIN32
                 ShellExecuteA(nullptr, "open", kDiscordInviteUrl, nullptr, nullptr, SW_SHOWNORMAL);
+#else
+                (void)http::open_external(kDiscordInviteUrl);
 #endif
             }
             if (button_row(ui::host_text::cstr("launcher.report.back"), {false, {}, ui::host_text::cstr("launcher.report.back_to_the_home_screen")})) done = true;
